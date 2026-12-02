@@ -1,6 +1,6 @@
 """Tamper-evident audit log (JSONL, each line hashes the previous one) with secret redaction.
 
-Verify a log:  python -m sbx.audit verify results/<run>/audit.jsonl
+Verify a log:  openinstant audit verify results/<run>/audit.jsonl
 """
 from __future__ import annotations
 
@@ -84,10 +84,15 @@ def verify(path: Path) -> tuple[bool, int, str]:
     return True, count, "ok"
 
 
-if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] != "verify":
-        print("usage: python -m sbx.audit verify FILE")
-        raise SystemExit(2)
-    ok, count, message = verify(Path(sys.argv[2]))
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 2 or argv[0] != "verify":
+        print("usage: openinstant audit verify FILE")
+        return 2
+    ok, count, message = verify(Path(argv[1]))
     print(f"{'OK' if ok else 'FAILED'}: {count} records checked - {message}")
-    raise SystemExit(0 if ok else 1)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

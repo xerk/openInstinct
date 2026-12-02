@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="440" viewBox="0 0 900 440" role="img" aria-label="openInstant architecture: your machine runs the agent loop, the vault and saved sessions; each session gets one E2B sandbox with a real Chrome and a terminal">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1C1B19"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A3192D"/></marker>
+    <style>
+      .t { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1C1B19; }
+      .h { font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+      .b { font-size: 11.5px; }
+      .s { font-size: 10.5px; letter-spacing: 0.6px; fill: #6B655C; }
+      .red { fill: #A3192D; }
+      .card { fill: #FBF9F5; stroke: #1C1B19; stroke-width: 1.2; }
+      .shadow { fill: #D8D1C4; }
+    </style>
+  </defs>
+  <rect width="900" height="440" fill="#F2EEE6"/>
+
+  <!-- trusted machine -->
+  <rect x="20" y="18" width="860" height="150" fill="none" stroke="#1C1B19" stroke-width="1.4"/>
+  <text class="t s" x="34" y="38">YOUR MAC OR SERVER (TRUSTED) - NEVER OPENS WEB PAGES OR RUNS DOWNLOADED CODE</text>
+  <rect class="shadow" x="45" y="57" width="190" height="92"/><rect class="card" x="40" y="52" width="190" height="92"/>
+  <text class="t h" x="135" y="74" text-anchor="middle">VAULT</text>
+  <text class="t b" x="54" y="98">logins and cards</text>
+  <text class="t b" x="54" y="116">encrypted, AI sees names</text>
+  <text class="t b" x="54" y="134">AES-256-GCM + scrypt</text>
+  <rect class="shadow" x="260" y="57" width="190" height="92"/><rect class="card" x="255" y="52" width="190" height="92"/>
+  <text class="t h" x="350" y="74" text-anchor="middle">AGENT LOOP</text>
+  <text class="t b" x="269" y="98">Claude decides each step</text>
+  <text class="t b" x="269" y="116">short instructions</text>
+  <text class="t b" x="269" y="134">old context trimmed</text>
+  <rect class="shadow" x="475" y="57" width="190" height="92"/><rect class="card" x="470" y="52" width="190" height="92"/>
+  <text class="t h" x="565" y="74" text-anchor="middle">SESSIONS</text>
+  <text class="t b" x="484" y="98">conversation history</text>
+  <text class="t b" x="484" y="116">encrypted login backup</text>
+  <text class="t b" x="484" y="134">audit log (hash chain)</text>
+
+  <!-- arrows down -->
+  <line x1="135" y1="146" x2="135" y2="276" stroke="#A3192D" stroke-width="1.4" marker-end="url(#r)"/>
+  <text class="t s red" x="143" y="205">SECRETS VIA STDIN</text>
+  <line x1="300" y1="146" x2="300" y2="276" stroke="#1C1B19" stroke-width="1.4" marker-end="url(#a)"/>
+  <text class="t s" x="292" y="225" text-anchor="end">BROWSER ACTIONS</text>
+  <line x1="410" y1="146" x2="410" y2="276" stroke="#1C1B19" stroke-width="1.4" marker-end="url(#a)"/>
+  <text class="t s" x="418" y="205">COMMANDS, FILES</text>
+  <line x1="565" y1="148" x2="565" y2="276" stroke="#1C1B19" stroke-width="1.4" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text class="t s" x="573" y="225">PAUSE / RESUME</text>
+  <text class="t s" x="573" y="240">LOGIN BACKUP</text>
+
+  <!-- sandbox -->
+  <rect x="20" y="258" width="660" height="164" fill="none" stroke="#1C1B19" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text class="t s" x="34" y="412">ONE E2B SANDBOX PER SESSION (FIRECRACKER MICROVM)</text>
+  <rect class="shadow" x="45" y="285" width="290" height="104"/><rect class="card" x="40" y="280" width="290" height="104"/>
+  <text class="t h" x="185" y="302" text-anchor="middle">REAL CHROME + BROWSER SERVICE</text>
+  <text class="t b" x="54" y="326">virtual screen, not headless</text>
+  <text class="t b" x="54" y="344">small API behind a token</text>
+  <text class="t b" x="54" y="362">secret fields blacked out</text>
+  <text class="t b red" x="54" y="378">holds this session's cookies</text>
+  <rect class="shadow" x="355" y="285" width="290" height="104"/><rect class="card" x="350" y="280" width="290" height="104"/>
+  <text class="t h" x="495" y="302" text-anchor="middle">TERMINAL + WORKSPACE</text>
+  <text class="t b" x="364" y="326">files, projects, scripts</text>
+  <text class="t b" x="364" y="344">/home/user/work</text>
+  <text class="t b" x="364" y="362">kept while the session lives</text>
+
+  <!-- internet -->
+  <line x1="680" y1="330" x2="728" y2="330" stroke="#1C1B19" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect class="shadow" x="735" y="295" width="140" height="70"/><rect class="card" x="730" y="290" width="140" height="70"/>
+  <text class="t h" x="800" y="314" text-anchor="middle">WEBSITES</text>
+  <text class="t b" x="742" y="336">public sites</text>
+  <text class="t b" x="742" y="352">home LAN blocked</text>
+</svg>

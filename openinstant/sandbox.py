@@ -169,11 +169,13 @@ class Box:
 
 def kill_all(cfg: Settings) -> int:
     """Kill every sandbox this project started (tagged with metadata project=...)."""
+    tags = {cfg.project_tag, "e2b-spark-test"}  # also sandboxes from before the rename
     try:
         ids = []
-        pages = Sandbox.list(query=SandboxQuery(metadata={"project": cfg.project_tag}))
-        while pages.has_next:
-            ids += [info.sandbox_id for info in pages.next_items()]
+        for tag in tags:
+            pages = Sandbox.list(query=SandboxQuery(metadata={"project": tag}))
+            while pages.has_next:
+                ids += [info.sandbox_id for info in pages.next_items()]
     except KeyError:  # newer SDK vs older self-hosted API (missing 'pausedRetentionSeconds'): ask the API directly
         import os
         import urllib.request
@@ -181,7 +183,7 @@ def kill_all(cfg: Settings) -> int:
         req = urllib.request.Request(url, headers={"X-API-Key": os.environ.get("E2B_API_KEY", "")})
         with urllib.request.urlopen(req, timeout=15) as resp:
             ids = [s["sandboxID"] for s in json.load(resp)
-                   if (s.get("metadata") or {}).get("project") == cfg.project_tag]
+                   if (s.get("metadata") or {}).get("project") in tags]
     return sum(bool(Sandbox.kill(i)) for i in ids)
 
 

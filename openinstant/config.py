@@ -5,8 +5,21 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SANDBOX_SIDE = ROOT / "sandbox_side"
+PACKAGE = Path(__file__).resolve().parent
+SANDBOX_SIDE = PACKAGE / "sandbox_side"  # files copied into each sandbox
+FIXTURES = PACKAGE / "fixtures"
+
+
+def _data_dir() -> Path:
+    """Where .env, the vault, sessions, login backups and results live."""
+    if os.environ.get("OPENINSTANT_HOME"):
+        return Path(os.environ["OPENINSTANT_HOME"]).expanduser()
+    if (PACKAGE.parent / "pyproject.toml").exists():  # running from a clone: keep everything in the project folder
+        return PACKAGE.parent
+    return Path.home() / ".openinstant"
+
+
+ROOT = _data_dir()
 
 
 def load_env() -> None:
@@ -29,12 +42,10 @@ class Settings:
     vault_path: Path
     results_dir: Path
     mem_stop_gb: float
-    mem_warn_gb: float
-    swap_growth_stop_gb: float
     sandbox_timeout_s: int
     session_keep_days: int
     idle_minutes: int
-    project_tag: str = "e2b-spark-test"
+    project_tag: str = "openinstant"
 
 
 def settings() -> Settings:
@@ -49,8 +60,6 @@ def settings() -> Settings:
         vault_path=Path(env("SBX_VAULT_PATH", str(ROOT / "vault.enc.json"))),
         results_dir=Path(env("SBX_RESULTS_DIR", str(ROOT / "results"))),
         mem_stop_gb=float(env("SBX_MEM_STOP_GB", "8")),
-        mem_warn_gb=float(env("SBX_MEM_WARN_GB", "10")),
-        swap_growth_stop_gb=float(env("SBX_SWAP_GROWTH_STOP_GB", "2")),
         sandbox_timeout_s=int(env("SBX_SANDBOX_TIMEOUT_S", "900")),
         session_keep_days=int(env("SBX_SESSION_KEEP_DAYS", "30")),
         idle_minutes=int(env("SBX_IDLE_MINUTES", "10")),

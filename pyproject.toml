@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openinstant"
+version = "0.1.0"
+description = "An AI agent with its own computer: real Chrome and a terminal in a self-hosted E2B sandbox, with an encrypted vault and saved sessions."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "xerk" }]
+keywords = ["ai-agent", "browser-automation", "e2b", "sandbox", "claude", "playwright", "computer-use"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Internet :: WWW/HTTP :: Browsers",
+]
+dependencies = [
+    "anthropic>=2.16,<3",
+    "e2b==2.67.1",
+    "cryptography>=43",
+    "python-dotenv>=1.0",
+]
+
+[project.scripts]
+openinstant = "openinstant.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/xerk/openInstant"
+Issues = "https://github.com/xerk/openInstant/issues"
+
+[tool.setuptools.packages.find]
+include = ["openinstant*"]
+
+[tool.setuptools.package-data]
+openinstant = ["sandbox_side/*.py", "fixtures/*.py"]

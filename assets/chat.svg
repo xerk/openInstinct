@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="372" viewBox="0 0 860 372" role="img" aria-label="An openInstant chat session: the agent searches Wikipedia, saves a file, and the session is paused on exit">
+  <style>
+    .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; }
+    .w { fill: #E7E3DB; } .d { fill: #8E887E; } .p { fill: #F07A8A; font-weight: 700; } .g { fill: #9BD4A4; }
+  </style>
+  <rect width="860" height="372" rx="12" fill="#17181B"/>
+  <rect width="860" height="34" rx="12" fill="#232428"/><rect y="22" width="860" height="12" fill="#232428"/>
+  <circle cx="22" cy="17" r="6" fill="#4A4B50"/><circle cx="42" cy="17" r="6" fill="#4A4B50"/><circle cx="62" cy="17" r="6" fill="#4A4B50"/>
+  <text class="m d" x="430" y="22" text-anchor="middle">openinstant chat</text>
+  <text class="m w" x="24" y="66">$ openinstant chat</text>
+  <text class="m d" x="24" y="88">Resumed session 'main': browser, logins and files as you left them.</text>
+  <text class="m d" x="24" y="110">Commands: /login (add a login), /vault (list names), exit (save + pause), /end (delete).</text>
+  <text class="m" x="24" y="146"><tspan class="p">you&gt;</tspan><tspan class="w"> Go to wikipedia.org, search for Dubai, tell me the first sentence</tspan></text>
+  <text class="m w" x="70" y="166">and save it to dubai.txt</text>
+  <text class="m" x="24" y="196"><tspan class="g">[agent]</tspan><tspan class="w"> The first sentence of the Dubai article is:</tspan></text>
+  <text class="m w" x="94" y="216">"Dubai is the most populous city in the United Arab Emirates and the</text>
+  <text class="m w" x="94" y="236">capital of the Emirate of Dubai."</text>
+  <text class="m w" x="94" y="256">I saved it to /home/user/work/dubai.txt.</text>
+  <text class="m" x="24" y="292"><tspan class="p">you&gt;</tspan><tspan class="w"> exit</tspan></text>
+  <text class="m d" x="24" y="322">Saved session 'main'. Sandbox paused: logins, pages and files are kept.</text>
+  <text class="m d" x="24" y="342">Run 'openinstant chat' to continue.</text>
+</svg>

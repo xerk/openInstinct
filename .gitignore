@@ -1,10 +1,13 @@
+__pycache__/
 .env
 .env.e2b
-vault.enc.json
 .vault-*
-results/
 .venv/
-__pycache__/
-sessions/
+*.egg-info/
 *.log
+build/
+dist/
 profiles/
+results/
+sessions/
+vault.enc.json

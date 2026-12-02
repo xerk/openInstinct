@@ -7,11 +7,11 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from sbx.agent import Agent
-from sbx.audit import AuditLog, Redactor, verify
-from sbx.human import ScriptedHuman
-from sbx.policy import Policy
-from sbx.vault import Vault, VaultError
+from openinstant.agent import Agent
+from openinstant.audit import AuditLog, Redactor, verify
+from openinstant.human import ScriptedHuman
+from openinstant.policy import Policy
+from openinstant.vault import Vault, VaultError
 
 CARD = "4242424242424242"
 

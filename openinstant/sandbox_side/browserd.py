@@ -323,8 +323,11 @@ def a_type(req, secret):
     return {"url": page().url}
 
 
-USER_FIELDS = ('input[type=email], input[autocomplete=username], input[autocomplete=email], input[type=tel], '
-               'input[name*=email i], input[name*=user i], input[name*=login i], input[id*=email i], input[id*=user i]')
+_NOT_TEXT = ":not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=submit]):not([type=search])"
+# Username/email/phone boxes only - never a checkbox like noon's "facet-brand-login" filter (found while tracking).
+USER_FIELDS = ", ".join(f"{s}{_NOT_TEXT}" for s in (
+    "input[type=email]", "input[autocomplete=username]", "input[autocomplete=email]", "input[type=tel]",
+    "input[name*=email i]", "input[name*=user i]", "input[name*=login i]", "input[id*=email i]", "input[id*=user i]"))
 
 
 def visible_first(selector):
@@ -367,9 +370,14 @@ def a_login(req, secret):
 def a_fill_secret(req, secret):
     if not secret:
         raise ValueError("no secret value was provided")
-    loc = locate(req["target"])
-    loc.fill(secret)
-    loc.evaluate("e => e.setAttribute('data-sbx-secret', '1')")
+    # Keep hold of the element itself: re-finding it by label can fail once the page changes the label
+    # after typing (noon's floating labels cost a 20 s timeout before this).
+    field = locate(req["target"]).element_handle(timeout=10000)
+    field.fill(secret)
+    try:
+        field.evaluate("e => e.setAttribute('data-sbx-secret', '1')")
+    except PWError:
+        pass
     return {"filled": req["target"]}
 
 

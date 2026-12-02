@@ -274,7 +274,15 @@ class Agent:
             host, key = self.site_key(site)
             user = self.secrets.get(f"{key}.email") or self.secrets.get(f"{key}.username")
             password = self.secrets.get(f"{key}.password")
-            if not (user and password):
+            if user and not password:  # email already saved: ask only for the password
+                password = self.human.ask_secret(f"Password for {host} ({user}):")
+                if not password:
+                    return "ERROR: the user gave no password for this site", None
+                self.secrets[f"{key}.password"] = password
+                self.redact.add(password)
+                if self.save_secrets:
+                    self.save_secrets({f"{key}.password": password})
+            elif not (user and password):
                 if not self.add_login(host):
                     return "ERROR: no saved login for this site and the user gave none", None
                 user, password = self.secrets[f"{key}.email"], self.secrets[f"{key}.password"]
