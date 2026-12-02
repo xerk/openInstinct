@@ -7,11 +7,11 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from openinstant.agent import Agent
-from openinstant.audit import AuditLog, Redactor, verify
-from openinstant.human import ScriptedHuman
-from openinstant.policy import Policy
-from openinstant.vault import Vault, VaultError
+from openinstinct.agent import Agent
+from openinstinct.audit import AuditLog, Redactor, verify
+from openinstinct.human import ScriptedHuman
+from openinstinct.policy import Policy
+from openinstinct.vault import Vault, VaultError
 
 CARD = "4242424242424242"
 
@@ -59,8 +59,6 @@ class AuditPolicyTest(unittest.TestCase):
         self.assertTrue(anywhere.url_allowed("https://mail.google.com")[0])
         self.assertFalse(anywhere.url_allowed("http://192.168.0.10:8080")[0])
         self.assertFalse(anywhere.url_allowed("http://169.254.169.254/")[0])
-        self.assertTrue(Policy.command_allowed("python3 -m unittest -v")[0])
-        self.assertTrue(Policy.command_allowed("sudo apt-get install -y jq")[0])  # free sandbox
 
 
 class FakeBox:
@@ -79,7 +77,7 @@ class FakeBox:
                     "text": "Total: AED 25.00", "elements": []}
         return {"ok": True, "url": "http://127.0.0.1:8080/checkout"}
 
-    def demo_sms(self):
+    def demo_inbox(self):
         return "DemoShop: your verification code is 123456"
 
 

@@ -4,16 +4,16 @@
 
 | Piece | Where it runs | What it does |
 |---|---|---|
-| `openinstant/agent.py` | your machine | The agent loop: sends the conversation to Claude, runs the tools it asks for, writes the audit log. |
-| `openinstant/vault.py` | your machine | Encrypted store for logins and cards (AES-256-GCM, key from your passphrase with scrypt). |
-| `openinstant/cli.py` | your machine | Commands, sessions, login backups. |
-| `openinstant/sandbox.py` | your machine | Talks to E2B: creates, pauses, resumes and deletes sandboxes, moves files. |
-| `openinstant/sandbox_side/browserd.py` | in the sandbox | Starts Xvfb and Chromium, drives it over the DevTools protocol, serves a small HTTP API on 127.0.0.1 behind a token. |
-| `openinstant/sandbox_side/bctl.py` | in the sandbox | The client the host calls for each browser action. Reads secrets from stdin. |
+| `openinstinct/agent.py` | your machine | The agent loop: sends the conversation to Claude, runs the tools it asks for, writes the audit log. |
+| `openinstinct/vault.py` | your machine | Encrypted store for logins and cards (AES-256-GCM, key from your passphrase with scrypt). |
+| `openinstinct/cli.py` | your machine | Commands, sessions, login backups. |
+| `openinstinct/sandbox.py` | your machine | Talks to E2B: creates, pauses, resumes and deletes sandboxes, moves files. |
+| `openinstinct/sandbox_side/browserd.py` | in the sandbox | Starts Xvfb and Chromium, drives it over the DevTools protocol, serves a small HTTP API on 127.0.0.1 behind a token. |
+| `openinstinct/sandbox_side/bctl.py` | in the sandbox | The client the host calls for each browser action. Reads secrets from stdin. |
 
 ## A request, step by step
 
-1. You type a request in `openinstant chat`.
+1. You type a request in `oi chat`.
 2. The agent sends it to Claude with a short system prompt and the tool list. Claude replies with
    tool calls: open a page, click, sign in, run a command, read a file.
 3. Each tool call is checked by `policy.py` (private network addresses are blocked) and then run in
@@ -43,7 +43,7 @@
   starts.
 - If a saved sandbox is gone, the conversation is kept and the agent is told its computer was reset.
   `--new` archives the old conversation instead of deleting it.
-- When you resume, openInstant checks whether the browser service inside is older than your copy
+- When you resume, openInstinct checks whether the browser service inside is older than your copy
   and restarts it if so. Logins are kept because the Chrome profile is on disk.
 
 ## The browser

@@ -3,11 +3,11 @@
 The file on disk holds only ciphertext. Values are decrypted in memory, never printed,
 never sent to the model. Usage:
 
-    openinstant vault init              # create an empty vault (asks for a passphrase)
-    openinstant vault set shop.password # asks for the value without echo
-    openinstant vault list              # names only, never values
-    openinstant vault remove NAME
-    openinstant vault demo-fill         # demo shop login + Stripe TEST card (not real)
+    oi vault init              # create an empty vault (asks for a passphrase)
+    oi vault set shop.password # asks for the value without echo
+    oi vault list              # names only, never values
+    oi vault remove NAME
+    oi vault demo-fill         # demo shop login + Stripe TEST card (not real)
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ class Vault:
         try:
             blob = json.loads(self.path.read_text())
         except FileNotFoundError:
-            raise VaultError(f"No vault at {self.path}. Create one: openinstant vault init") from None
+            raise VaultError(f"No vault at {self.path}. Create one: oi vault init") from None
         if blob.get("version") != VERSION or blob.get("kdf") != "scrypt":
             raise VaultError("Unsupported vault format")
         key = _key(self._passphrase, base64.b64decode(blob["salt"]), blob["n"], blob["r"], blob["p"])
@@ -165,7 +165,7 @@ def open_vault(path: Path) -> Vault:
 def main(argv: list[str] | None = None) -> int:
     from .config import settings
 
-    parser = argparse.ArgumentParser(prog="openinstant vault", description="Encrypted secrets vault")
+    parser = argparse.ArgumentParser(prog="oi vault", description="Encrypted secrets vault")
     parser.add_argument("--path", type=Path, default=None, help="vault file (default from SBX_VAULT_PATH)")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")

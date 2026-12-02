@@ -12,11 +12,11 @@ FIXTURES = PACKAGE / "fixtures"
 
 def _data_dir() -> Path:
     """Where .env, the vault, sessions, login backups and results live."""
-    if os.environ.get("OPENINSTANT_HOME"):
-        return Path(os.environ["OPENINSTANT_HOME"]).expanduser()
+    if os.environ.get("OPENINSTINCT_HOME"):
+        return Path(os.environ["OPENINSTINCT_HOME"]).expanduser()
     if (PACKAGE.parent / "pyproject.toml").exists():  # running from a clone: keep everything in the project folder
         return PACKAGE.parent
-    return Path.home() / ".openinstant"
+    return Path.home() / ".openinstinct"
 
 
 ROOT = _data_dir()
@@ -45,7 +45,7 @@ class Settings:
     sandbox_timeout_s: int
     session_keep_days: int
     idle_minutes: int
-    project_tag: str = "openinstant"
+    project_tag: str = "openinstinct"
 
 
 def settings() -> Settings:

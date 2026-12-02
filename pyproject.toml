@@ -3,18 +3,18 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "openinstant"
+name = "openinstinct"
 version = "0.1.0"
 description = "An AI agent with its own computer: real Chrome and a terminal in a self-hosted E2B sandbox, with an encrypted vault and saved sessions."
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "PolyForm-Noncommercial-1.0.0" }
 requires-python = ">=3.11"
 authors = [{ name = "xerk" }]
 keywords = ["ai-agent", "browser-automation", "e2b", "sandbox", "claude", "playwright", "computer-use"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
+    "License :: Other/Proprietary License",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
     "Topic :: Internet :: WWW/HTTP :: Browsers",
@@ -27,14 +27,21 @@ dependencies = [
 ]
 
 [project.scripts]
-openinstant = "openinstant.cli:main"
+oi = "openinstinct.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/xerk/openInstant"
-Issues = "https://github.com/xerk/openInstant/issues"
+Homepage = "https://github.com/xerk/openInstinct"
+Issues = "https://github.com/xerk/openInstinct/issues"
 
 [tool.setuptools.packages.find]
-include = ["openinstant*"]
+include = ["openinstinct*"]
 
 [tool.setuptools.package-data]
-openinstant = ["sandbox_side/*.py", "fixtures/*.py"]
+openinstinct = ["sandbox_side/*.py", "fixtures/*.py"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "W", "F"]
+ignore = ["E501", "E731"]

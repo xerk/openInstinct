@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DEMO SHOP: a fake store for safe end-to-end tests. Standard library only, no real payments.
 
-Flow: sign in (demo / password) -> 6-digit code "sent by SMS" (written to SBX_DEMO_SMS)
+Flow: sign in (demo / password) -> 6-digit code "sent by email" (written to SBX_DEMO_INBOX)
 -> account -> save a card (Luhn-checked, only brand + last 4 kept) -> shop -> checkout -> order.
 Listens on 127.0.0.1:SBX_DEMO_PORT (default 8080).
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 PORT = int(os.environ.get("SBX_DEMO_PORT", "8080"))
-SMS_FILE = Path(os.environ.get("SBX_DEMO_SMS", str(Path.home() / ".sbx" / "demo_sms.txt")))
+INBOX_FILE = Path(os.environ.get("SBX_DEMO_INBOX", str(Path.home() / ".sbx" / "demo_inbox.txt")))
 USER = os.environ.get("SBX_DEMO_USER", "demo")
 PASSWORD = os.environ.get("SBX_DEMO_PASSWORD", "demo-pass-123")
 PRODUCTS = {"mug": ("Test Mug", 2500), "tee": ("Test T-shirt", 6000)}
@@ -41,14 +41,40 @@ def aed(fils: int) -> str:
     return f"AED {fils / 100:.2f}"
 
 
+STYLE = """
+*{box-sizing:border-box} body{margin:0;background:#F2EEE6;color:#1C1B19;
+ font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 28px;border-bottom:1px solid #1C1B19}
+.brand{font:700 17px/1 Georgia,serif;letter-spacing:.3px} .brand span{color:#A3192D}
+nav a{color:#1C1B19;text-decoration:none;margin-left:18px;font-size:13px;letter-spacing:.6px;text-transform:uppercase}
+.pill{font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.8px;color:#A3192D;border:1px solid #A3192D;
+ border-radius:20px;padding:5px 10px;margin-left:18px}
+main{max-width:560px;margin:34px auto;padding:0 20px}
+h1{font:400 34px/1.15 Georgia,serif;margin:0 0 6px} h2{font:600 12px/1 ui-monospace,Menlo,monospace;
+ letter-spacing:1.2px;text-transform:uppercase;color:#6B655C;margin:26px 0 10px}
+.card{background:#FBF9F5;border:1px solid #1C1B19;box-shadow:6px 6px 0 #D8D1C4;padding:24px 26px;margin-top:14px}
+label{display:block;margin:14px 0 6px;font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:1px;
+ text-transform:uppercase;color:#6B655C}
+input{width:100%;height:44px;padding:0 12px;border:1px solid #CFC7B8;border-radius:8px;background:#fff;font-size:15px}
+input[type=radio]{width:auto;height:auto}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+button{margin-top:20px;width:100%;height:46px;border:0;border-radius:8px;background:#A3192D;color:#fff;
+ font-weight:600;font-size:15px;cursor:pointer}
+ul.saved{list-style:none;padding:0;margin:0} ul.saved li{display:inline-block;background:#FBF9F5;border:1px solid #CFC7B8;
+ border-radius:20px;padding:6px 12px;margin:0 8px 8px 0;font-size:13px}
+.muted{color:#6B655C} .err{color:#A3192D;font-weight:600} .ok{color:#256B3A;font-weight:600}
+a{color:#A3192D}
+"""
+
+
 def layout(title: str, body: str, sess: dict | None = None) -> str:
-    who = f"Signed in as {html.escape(sess['user'])} · <a href='/account'>Account</a>" if sess and sess.get("user") else "<a href='/login'>Sign in</a>"
+    who = (f"<a href='/account'>{html.escape(sess['user'])}</a>" if sess and sess.get("user")
+           else "<a href='/login'>Sign in</a>")
     return f"""<!doctype html><html><head><meta charset=utf-8><title>{html.escape(title)} - Demo Shop</title>
-<style>body{{font-family:sans-serif;max-width:720px;margin:24px auto;padding:0 16px}}
-.banner{{background:#fde68a;padding:6px 10px;border-radius:6px;font-size:14px}}
-label{{display:block;margin-top:10px}} input{{padding:6px;width:260px}} button{{margin-top:14px;padding:8px 16px}}
-.err{{color:#b91c1c}} .ok{{color:#15803d}}</style></head><body>
-<p class=banner>DEMO SHOP - test only, no real payments. {who}</p><h1>{html.escape(title)}</h1>{body}</body></html>"""
+<style>{STYLE}</style></head><body>
+<header><div class=brand>Demo <span>Shop</span></div><nav><a href='/shop'>Shop</a><a href='/orders'>Orders</a>{who}
+<span class=pill>TEST ONLY - NO REAL PAYMENTS</span></nav></header>
+<main><h1>{html.escape(title)}</h1>{body}</main></body></html>"""
 
 
 class Shop(BaseHTTPRequestHandler):
@@ -122,8 +148,8 @@ class Shop(BaseHTTPRequestHandler):
         if path == "/login":
             if f.get("username") == USER and f.get("password") == PASSWORD:
                 s["pending"] = f"{secrets.randbelow(10**6):06d}"
-                SMS_FILE.parent.mkdir(parents=True, exist_ok=True)
-                SMS_FILE.write_text(f"DemoShop: your verification code is {s['pending']}\n")
+                INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
+                INBOX_FILE.write_text(f"Demo Shop: your sign-in code is {s['pending']}\n")
                 return self.redirect(sid, "/verify")
             return self.reply(sid, layout("Sign in", "<p class=err>Wrong username or password.</p>" + self.login_form(), s))
         if path == "/verify":
@@ -165,26 +191,27 @@ class Shop(BaseHTTPRequestHandler):
     # ---- forms
     @staticmethod
     def login_form() -> str:
-        return ("<form method=post action=/login>"
+        return ("<form class=card method=post action=/login>"
                 "<label for=username>Username</label><input id=username name=username autocomplete=username>"
                 "<label for=password>Password</label><input id=password name=password type=password autocomplete=current-password>"
                 "<button type=submit>Sign in</button></form>")
 
     @staticmethod
     def verify_form() -> str:
-        return ("<p>We sent a 6-digit code to your phone ending 42.</p><form method=post action=/verify>"
+        return ("<p>We emailed a 6-digit code to you.</p><form class=card method=post action=/verify>"
                 "<label for=code>Verification code</label>"
                 "<input id=code name=code inputmode=numeric autocomplete=one-time-code maxlength=6>"
                 "<button type=submit>Verify</button></form>")
 
     @staticmethod
     def cards_page(s: dict) -> str:
-        saved = "".join(f"<li>{c['brand']} ending {c['last4']}</li>" for c in s["cards"]) or "<li>No saved cards</li>"
-        return (f"<h2>Saved cards</h2><ul>{saved}</ul><h2>Add a card</h2><form method=post action=/account/cards>"
+        saved = "".join(f"<li>{c['brand']} ending {c['last4']}</li>" for c in s["cards"]) or "<li class=muted>No saved cards yet</li>"
+        return (f"<h2>Saved cards</h2><ul class=saved>{saved}</ul><h2>Add a card</h2>"
+                "<form class=card method=post action=/account/cards>"
                 "<label for=name>Name on card</label><input id=name name=name autocomplete=cc-name>"
                 "<label for=cardnumber>Card number</label><input id=cardnumber name=cardnumber autocomplete=cc-number inputmode=numeric>"
-                "<label for=exp>Expiry (MM/YY)</label><input id=exp name=exp autocomplete=cc-exp placeholder=MM/YY>"
-                "<label for=cvc>Security code</label><input id=cvc name=cvc autocomplete=cc-csc inputmode=numeric>"
+                "<div class=row><div><label for=exp>Expiry (MM/YY)</label><input id=exp name=exp autocomplete=cc-exp placeholder=MM/YY></div>"
+                "<div><label for=cvc>Security code</label><input id=cvc name=cvc autocomplete=cc-csc inputmode=numeric></div></div>"
                 "<button type=submit>Save card</button></form>")
 
     @staticmethod

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""openinstant: an AI agent with its own computer (real Chrome + terminal) in a self-hosted E2B sandbox.
+"""openInstinct: your own infrastructure for a personal AI assistant - with its own computer (real Chrome + terminal) in a self-hosted E2B sandbox.
 
-  openinstant chat                 live session: type requests, it browses and runs code
-  openinstant vault init|set|list  encrypted logins (the AI never sees the values)
-  openinstant template             build the browser sandbox image (once)
-  openinstant check | browser      quick tests: plain sandbox, browser sandbox
-  openinstant load --count 4       several browser sandboxes at once
-  openinstant build | shop         agent tests: build a project; demo shop login + card + order
-  openinstant site --url ... --task "..."   one task on a real website
-  openinstant audit verify FILE    check a session log was not changed
-  openinstant killall              delete every sandbox openinstant started
+  oi chat                 live session: type requests, it browses and runs code
+  oi vault init|set|list  encrypted logins (the AI never sees the values)
+  oi template             build the browser sandbox image (once)
+  oi check | browser      quick tests: plain sandbox, browser sandbox
+  oi load --count 4       several browser sandboxes at once
+  oi build | shop         agent tests: build a project; demo shop login + card + order
+  oi site --url ... --task "..."   one task on a real website
+  oi audit verify FILE    check a session log was not changed
+  oi killall              delete every sandbox openinstinct started
 """
 from __future__ import annotations
 
@@ -18,11 +18,10 @@ import sys
 import threading
 import time
 from datetime import datetime
-from pathlib import Path
 
-from openinstant.audit import AuditLog, Redactor
-from openinstant.config import FIXTURES, ROOT, settings
-from openinstant.sandbox import DEMO_URL, WORK, Box, host_mem_available_gb, kill_all
+from openinstinct.audit import AuditLog, Redactor
+from openinstinct.config import FIXTURES, ROOT, settings
+from openinstinct.sandbox import DEMO_URL, WORK, Box, host_mem_available_gb, kill_all
 
 CFG = settings()
 RUN_ID = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -69,18 +68,18 @@ def cmd_template(args) -> int:
     return 0
 
 
-# ---------------------------------------------------------------- T1
+# ---------------------------------------------------------------- check
 def cmd_check(args) -> int:
     say(mem_line())
     box = Box(CFG, CFG.base_template, run_id=RUN_ID)
     r = box.run("echo hello from the sandbox && uname -m")
     box.kill()
     ok = r["exit_code"] == 0 and "hello" in r["stdout"]
-    say(f"T1 {'PASS' if ok else 'FAIL'}: started in {box.create_seconds}s, output: {r['stdout'].strip()!r}")
+    say(f"check {'PASS' if ok else 'FAIL'}: started in {box.create_seconds}s, output: {r['stdout'].strip()!r}")
     return 0 if ok else 1
 
 
-# ---------------------------------------------------------------- T2
+# ---------------------------------------------------------------- browser
 def cmd_browser(args) -> int:
     say(mem_line())
     box = Box(CFG, CFG.browser_template, run_id=RUN_ID)
@@ -90,12 +89,12 @@ def cmd_browser(args) -> int:
         shot = box.browser({"action": "screenshot"})
         OUT.mkdir(parents=True, exist_ok=True)
         if shot.get("ok"):
-            (OUT / "t2_shop.png").write_bytes(box.read(shot["path"]))
+            (OUT / "browser.png").write_bytes(box.read(shot["path"]))
         fp = box.browser({"action": "fingerprint"})
         mem = box.memory_mb()
         ok = page.get("ok") and shot.get("ok")
-        say(f"T2 {'PASS' if ok else 'FAIL'}: sandbox started in {box.create_seconds}s, page '{(page.get('page') or {}).get('title')}', "
-            f"sandbox memory {mem[0] if mem else '?'} / {mem[1] if mem else '?'} MB, screenshot {OUT / 't2_shop.png'}")
+        say(f"browser {'PASS' if ok else 'FAIL'}: sandbox started in {box.create_seconds}s, page '{(page.get('page') or {}).get('title')}', "
+            f"sandbox memory {mem[0] if mem else '?'} / {mem[1] if mem else '?'} MB, screenshot {OUT / 'browser.png'}")
         say(f"  what sites see: webdriver={fp.get('webdriver')}, mode={fp.get('mode')}, "
             f"chrome sandbox on={fp.get('chrome_sandbox')}\n  user agent: {fp.get('userAgent')}")
         if not ok:
@@ -105,7 +104,7 @@ def cmd_browser(args) -> int:
         box.kill()
 
 
-# ---------------------------------------------------------------- T3 + T4
+# ---------------------------------------------------------------- load
 def cmd_load(args) -> int:
     before = host_mem_available_gb()
     say(f"Starting {args.count} browser sandboxes for {args.minutes} min. {mem_line()}")
@@ -164,9 +163,9 @@ def cmd_load(args) -> int:
         mem = f"{r['mem'][0]} MB" if r.get("mem") else "?"
         say(f"  sandbox {r['n']:>2}: {'ok ' if r['ok'] else 'FAIL'} start {r.get('start_s', '?')}s, "
             f"pages {r['pages']}, errors {r['errors']}, memory {mem} {r.get('error', '')}")
-    say(f"  host free memory: before {before} GB, lowest {lowest} GB, after {after} GB (killed {killed} leftovers)")
+    say(f"  host free memory: before {before} GB, lowest {lowest} GB, after {after} GB (removed {killed} leftovers)")
     failed = [r for r in results if not r["ok"]]
-    say(f"T3/T4 {'PASS' if not failed and len(results) == args.count else 'CHECK'}: "
+    say(f"load {'PASS' if not failed and len(results) == args.count else 'CHECK'}: "
         f"{len(results) - len(failed)}/{args.count} sandboxes ran without errors")
     return 0 if not failed else 1
 
@@ -174,9 +173,9 @@ def cmd_load(args) -> int:
 # ---------------------------------------------------------------- agent tests
 def make_agent(box, *, secrets: dict[str, str], localhost: bool, domains: list[str], browser: bool,
                auto_approve: bool = False, otp_source=None):
-    from openinstant.agent import Agent
-    from openinstant.human import Human
-    from openinstant.policy import Policy
+    from openinstinct.agent import Agent
+    from openinstinct.human import Human
+    from openinstinct.policy import Policy
 
     redact = Redactor()
     redact.add(*secrets.values())
@@ -193,7 +192,7 @@ TEST_CARDS = {"4242424242424242", "4111111111111111", "5555555555554444", "40000
 
 def load_secrets(prefixes: tuple[str, ...], fill_demo: bool = False) -> dict[str, str] | None:
     """Open the vault and return only the entries this run needs (least privilege)."""
-    from openinstant.vault import DEMO_VALUES, VaultError, open_vault
+    from openinstinct.vault import DEMO_VALUES, VaultError, open_vault
 
     try:
         vault = open_vault(CFG.vault_path)
@@ -293,9 +292,9 @@ def cmd_shop(args) -> int:
     try:
         box.start_browser()
 
-        def demo_code() -> str:  # the demo shop's "SMS", read like a phone would
+        def demo_code() -> str:  # the demo shop's email, read like an inbox would
             import re
-            found = re.search(r"\d{6}", box.demo_sms())
+            found = re.search(r"\d{6}", box.demo_inbox())
             return found.group(0) if found else ""
 
         agent = make_agent(box, secrets=secrets, localhost=True, domains=[], browser=True,
@@ -345,7 +344,7 @@ def cmd_site(args) -> int:
 
 
 def open_or_create_vault():
-    from openinstant.vault import Vault, VaultError, read_passphrase
+    from openinstinct.vault import Vault, VaultError, read_passphrase
 
     try:
         if CFG.vault_path.exists():
@@ -527,7 +526,7 @@ def cmd_chat(args) -> int:
                     pass
             paused = box.pause()
             say(f"Saved session '{args.session}'. " + ("Sandbox paused: logins, pages and files are kept. "
-                "Run 'openinstant chat' to continue." if paused else "The sandbox could not pause; "
+                "Run 'oi chat' to continue." if paused else "The sandbox could not pause; "
                 "the conversation is saved, the browser may need to sign in again."))
 
 
@@ -567,10 +566,10 @@ def main() -> int:
     p_load.add_argument("--minutes", type=float, default=10)
     args, extra = parser.parse_known_args()
     if args.cmd == "vault":
-        from openinstant.vault import main as vault_main
+        from openinstinct.vault import main as vault_main
         return vault_main(args.rest + extra)
     if args.cmd == "audit":
-        from openinstant.audit import main as audit_main
+        from openinstinct.audit import main as audit_main
         return audit_main(args.rest + extra)
     return globals()[f"cmd_{args.cmd}"](args)
 

@@ -1,6 +1,6 @@
 """Tamper-evident audit log (JSONL, each line hashes the previous one) with secret redaction.
 
-Verify a log:  openinstant audit verify results/<run>/audit.jsonl
+Verify a log:  oi audit verify results/<run>/audit.jsonl
 """
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def verify(path: Path) -> tuple[bool, int, str]:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 2 or argv[0] != "verify":
-        print("usage: openinstant audit verify FILE")
+        print("usage: oi audit verify FILE")
         return 2
     ok, count, message = verify(Path(argv[1]))
     print(f"{'OK' if ok else 'FAILED'}: {count} records checked - {message}")

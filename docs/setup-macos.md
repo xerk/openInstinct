@@ -1,6 +1,6 @@
 # Set up E2B on a Mac
 
-openInstant needs a self-hosted E2B ([E2B Embed](https://github.com/e2b-dev/runtime/tree/main/embed)).
+openInstinct needs a self-hosted E2B ([E2B Embed](https://github.com/e2b-dev/runtime/tree/main/embed)).
 On a Mac it runs inside a Linux VM made with [Lima](https://lima-vm.io). E2B starts Firecracker
 microVMs, so the VM needs nested virtualization: **Apple silicon M3 or newer, macOS 15 or newer.**
 
@@ -41,7 +41,7 @@ limactl shell e2b -- sg docker -c 'mkdir -p ~/e2b && cd ~/e2b &&
 `HUGEPAGES=3584` reserves 7 GB for sandboxes: four browser sandboxes of 1.5 GB plus a small one.
 The first start downloads the images and takes a few minutes.
 
-## 3. Connect openInstant
+## 3. Connect openInstinct
 
 Lima forwards the VM's ports to your Mac, so E2B is at `127.0.0.1`. Print the install's API key:
 
@@ -49,7 +49,7 @@ Lima forwards the VM's ports to your Mac, so E2B is at `127.0.0.1`. Print the in
 limactl shell e2b -- sg docker -c 'cd ~/e2b && docker compose exec -T ready cat /run/e2b/sdk.env'
 ```
 
-Copy the key into openInstant's `.env`:
+Copy the key into openInstinct's `.env`:
 
 ```bash
 E2B_API_KEY=<the key from sdk.env>
@@ -60,9 +60,9 @@ E2B_SANDBOX_URL=http://127.0.0.1:3002
 Then build the browser image and start:
 
 ```bash
-.venv/bin/openinstant check      # a plain sandbox runs 'echo'
-.venv/bin/openinstant template   # browser image, once
-.venv/bin/openinstant chat
+.venv/bin/oi check      # a plain sandbox runs 'echo'
+.venv/bin/oi template   # browser image, once
+.venv/bin/oi chat
 ```
 
 ## Optional: sessions longer than one hour

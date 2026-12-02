@@ -1,7 +1,7 @@
 # Configuration
 
-Settings are read from `.env` in the project folder (or `~/.openinstant/.env` when installed with
-pip; set `OPENINSTANT_HOME` to use another folder). A `.env.e2b` file next to it, if present,
+Settings are read from `.env` in the project folder (or `~/.openinstinct/.env` when installed with
+pip; set `OPENINSTINCT_HOME` to use another folder). A `.env.e2b` file next to it, if present,
 overrides `.env` and is a handy place for the E2B values only.
 
 | Setting | Default | Meaning |
@@ -16,7 +16,7 @@ overrides `.env` and is a handy place for the E2B values only.
 | `SBX_SESSION_KEEP_DAYS` | `30` | Paused sessions are deleted after this. |
 | `SBX_VAULT_PATH` | `vault.enc.json` | Vault file. |
 | `SBX_VAULT_PASSPHRASE` | | Lets runs start without a prompt. Anyone with `.env` can then open the vault. |
-| `SBX_BROWSER_TEMPLATE` | `sbx-browser` | E2B template built by `openinstant template`. |
+| `SBX_BROWSER_TEMPLATE` | `sbx-browser` | E2B template built by `oi template`. |
 | `SBX_MAX_TABS` | `2` | Older tabs are closed beyond this. |
 | `SBX_RENDERERS` | `2` | Chrome renderer processes. |
 | `SBX_IDLE_WAIT_MS` | `800` | Wait for network quiet after a page action. |
@@ -24,7 +24,7 @@ overrides `.env` and is a handy place for the E2B values only.
 | `SBX_NO_IMAGES` | `0` | `1` loads no images. Lighter, but breaks image captchas and QR codes. |
 | `SBX_MEM_STOP_GB` | `8` | `load` stops adding sandboxes below this much free memory (Linux only). |
 
-## Files openInstant writes
+## Files openInstinct writes
 
 | Path | Contents | Private |
 |---|---|---|

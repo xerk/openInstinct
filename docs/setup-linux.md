@@ -1,6 +1,6 @@
 # Set up E2B on a Linux server
 
-openInstant needs a self-hosted E2B ([E2B Embed](https://github.com/e2b-dev/runtime/tree/main/embed)).
+openInstinct needs a self-hosted E2B ([E2B Embed](https://github.com/e2b-dev/runtime/tree/main/embed)).
 This page follows E2B's own requirements; check their guide if something differs on your machine.
 
 ## Requirements
@@ -36,15 +36,15 @@ sudo iptables -A INPUT -p tcp -m multiport --dports 3000:3003,5007:5010,5016:501
 ```
 
 Make the rule persistent with your distribution's tool, and check from another machine that the
-ports are closed. Run openInstant on the same server, or reach it through an SSH tunnel.
+ports are closed. Run openInstinct on the same server, or reach it through an SSH tunnel.
 
-## 3. Connect openInstant
+## 3. Connect openInstinct
 
 ```bash
 cd ~/e2b && docker compose exec ready cat /run/e2b/sdk.env
 ```
 
-Put the values in openInstant's `.env`:
+Put the values in openInstinct's `.env`:
 
 ```bash
 E2B_API_KEY=<the key from sdk.env>
@@ -53,14 +53,14 @@ E2B_SANDBOX_URL=http://127.0.0.1:3002
 ```
 
 ```bash
-.venv/bin/openinstant check
-.venv/bin/openinstant template
-.venv/bin/openinstant chat
+.venv/bin/oi check
+.venv/bin/oi template
+.venv/bin/oi chat
 ```
 
 ## Several users on one server
 
-- `openinstant load --count N` starts N browser sandboxes and reports memory before and after. It
+- `oi load --count N` starts N browser sandboxes and reports memory before and after. It
   stops adding sandboxes when free memory drops below `SBX_MEM_STOP_GB` (default 8).
 - Paused sessions use no memory, only disk (about 1.5 GB each).
 - Sessions longer than one hour need a higher team limit; see the macOS guide for the SQL.

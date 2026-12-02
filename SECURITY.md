@@ -23,4 +23,4 @@ blocking automated browsers. These are known limits, listed in the README.
 - Block E2B's ports from your network before anything else (see `docs/setup-linux.md`).
 - Leave `SBX_VAULT_PASSPHRASE` empty unless runs must start unattended.
 - Save only accounts you can afford to have misused, and prefer test accounts and test cards.
-- Use `openinstant chat --ask-pay` if a real card is in the vault.
+- Use `oi chat --ask-pay` if a real card is in the vault.

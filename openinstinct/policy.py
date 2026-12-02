@@ -15,9 +15,6 @@ PURCHASE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# The sandbox is the user's and disposable: no command rules. (Secrets never enter its environment.)
-BLOCKED_COMMANDS: list = []
-
 
 @dataclass
 class Policy:
@@ -47,17 +44,6 @@ class Policy:
             if host == domain or host.endswith("." + domain):
                 return True, ""
         return False, f"{host} is not in the allowed sites ({', '.join(self.allow_domains) or 'none'})"
-
-    @staticmethod
-    def command_allowed(command: str) -> tuple[bool, str]:
-        for pattern, why in BLOCKED_COMMANDS:
-            if pattern.search(command):
-                return False, f"blocked by policy: {why}"
-        return True, ""
-
-    @staticmethod
-    def path_allowed(path: str) -> tuple[bool, str]:
-        return True, ""
 
 
 class PurchaseGate:

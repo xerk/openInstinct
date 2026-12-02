@@ -138,10 +138,10 @@ class Box:
         self.run(f"cd {SBX_DIR} && rm -rf chrome-profile && tar xzf /tmp/sbx-profile.tgz && "
                  "rm -f /tmp/sbx-profile.tgz && chmod -R go-rwx chrome-profile", timeout=120)
 
-    def demo_sms(self) -> str:
-        """The demo shop's 'SMS' (simulates the user's phone). Never shown to the model."""
+    def demo_inbox(self) -> str:
+        """The demo shop's email (simulates the user's inbox). Never shown to the model."""
         try:
-            return self.read(f"{SBX_DIR}/demo_sms.txt").decode().strip()
+            return self.read(f"{SBX_DIR}/demo_inbox.txt").decode().strip()
         except Exception:
             return ""
 
@@ -169,7 +169,7 @@ class Box:
 
 def kill_all(cfg: Settings) -> int:
     """Kill every sandbox this project started (tagged with metadata project=...)."""
-    tags = {cfg.project_tag, "e2b-spark-test"}  # also sandboxes from before the rename
+    tags = {cfg.project_tag, "openinstant", "e2b-spark-test"}  # also sandboxes from before the renames
     try:
         ids = []
         for tag in tags:

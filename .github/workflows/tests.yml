@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e .
-      - run: python -m compileall -q openinstant run.py
+      - run: pip install -e . ruff
+      - run: ruff check openinstinct tests run.py
+      - run: python -m compileall -q openinstinct run.py
       - run: python -m unittest -v tests.test_basic

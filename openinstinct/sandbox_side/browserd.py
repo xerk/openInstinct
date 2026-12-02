@@ -34,7 +34,8 @@ SECRET_FIELDS = (
 )
 MASK_CSS = SECRET_FIELDS + (
     " { color: transparent !important; text-shadow: none !important;"
-    " background: #333 !important; caret-color: transparent !important; }"
+    " background: repeating-linear-gradient(135deg, #26272b 0 7px, #34353a 7px 14px) !important;"
+    " caret-color: transparent !important; }"
 )
 
 ELEMENTS_JS = """() => {
@@ -63,10 +64,6 @@ ELEMENTS_JS = """() => {
   }
   return out; }"""
 
-BUTTON_TEXTS_JS = """() => Array.from(document.querySelectorAll(
-  'button, input[type=submit], input[type=button], a[href], [role=button]'))
-  .map(e => (e.innerText || e.value || e.getAttribute('aria-label') || '').trim())
-  .filter(t => t).slice(0, 100)"""
 
 DESCRIBE_JS = """e => ({tag: e.tagName.toLowerCase(), type: (e.getAttribute('type') || '').toLowerCase(),
   text: (e.innerText || '').trim().slice(0, 200),
@@ -324,7 +321,7 @@ def a_type(req, secret):
 
 
 _NOT_TEXT = ":not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=submit]):not([type=search])"
-# Username/email/phone boxes only - never a checkbox like noon's "facet-brand-login" filter (found while tracking).
+# Username/email/phone boxes only - never a checkbox such as a brand filter on a login page.
 USER_FIELDS = ", ".join(f"{s}{_NOT_TEXT}" for s in (
     "input[type=email]", "input[autocomplete=username]", "input[autocomplete=email]", "input[type=tel]",
     "input[name*=email i]", "input[name*=user i]", "input[name*=login i]", "input[id*=email i]", "input[id*=user i]"))
@@ -404,15 +401,6 @@ def a_read(req, secret):
     return {"url": page().url, "title": page().title(), "text": text[:4000], "elements": elements[:60]}
 
 
-def a_button_texts(req, secret):
-    texts = []
-    for frame in frames():
-        try:
-            texts.extend(frame.evaluate(BUTTON_TEXTS_JS))
-        except PWError:
-            continue
-    return {"texts": texts[:150]}
-
 
 CARD_FILLED_JS = """() => Array.from(document.querySelectorAll(
   'input[autocomplete^="cc-number"], input[name*="cardnumber" i], input[name*="card_number" i], input[name*="cc-number" i]'))
@@ -465,10 +453,6 @@ def a_wait_change(req, secret):
             return {"changed": True, "url": url, "title": title, "waited_s": round(time.monotonic() - started)}
     return {"changed": False, "url": page().url, "title": page().title(), "waited_s": round(limit)}
 
-
-def a_wait(req, secret):
-    page().wait_for_timeout(min(int(req.get("ms", 1000)), 10000))
-    return {"url": page().url}
 
 
 def a_fingerprint(req, secret):

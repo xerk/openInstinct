@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540" viewBox="0 0 900 540" role="img" aria-label="The vault: set a passphrase with oi vault init, add logins with oi vault set or /login in chat. When the agent signs in, the model asks by name, the value travels over stdin and is typed into the page, and screenshots and logs hide it.">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1C1B19"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A3192D"/></marker>
+    <pattern id="hatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="7" height="14" fill="#26272b"/><rect x="7" width="7" height="14" fill="#34353a"/>
+    </pattern>
+    <style>
+      .t { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1C1B19; }
+      .h { font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+      .b { font-size: 11px; }
+      .s { font-size: 10.5px; letter-spacing: 0.6px; fill: #6B655C; }
+      .red { fill: #A3192D; }
+      .card { fill: #FBF9F5; stroke: #1C1B19; stroke-width: 1.2; }
+      .shadow { fill: #D8D1C4; }
+      .term { fill: #1C1B19; stroke: #1C1B19; stroke-width: 1.2; }
+      .k { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; fill: #F2EEE6; }
+      .kd { fill: #8E877C; }
+      .kp { fill: #E05264; font-weight: 700; }
+      .kg { fill: #7FB685; font-weight: 700; }
+      .pill { fill: #FBF9F5; stroke: #1C1B19; stroke-width: 1; }
+    </style>
+  </defs>
+  <rect width="900" height="540" fill="#F2EEE6"/>
+
+  <!-- 1. add secrets -->
+  <text class="t s" x="20" y="34"><tspan class="red">1</tspan>  ADD YOUR LOGINS AND CARDS ONCE - THEY ARE ENCRYPTED ON YOUR MACHINE</text>
+
+  <rect class="shadow" x="25" y="53" width="420" height="200" rx="8"/>
+  <rect class="term" x="20" y="48" width="420" height="200" rx="8"/>
+  <circle cx="36" cy="62" r="4" fill="#55524C"/><circle cx="50" cy="62" r="4" fill="#55524C"/><circle cx="64" cy="62" r="4" fill="#E05264"/>
+  <text class="k kd" x="424" y="66" text-anchor="end">terminal</text>
+  <text class="k" x="36" y="98"><tspan class="kd">$ </tspan><tspan font-weight="700">oi vault init</tspan></text>
+  <text class="k" x="36" y="116">Vault passphrase: <tspan class="kd">  # 12+ characters, not shown</tspan></text>
+  <text class="k" x="36" y="134">Repeat passphrase:</text>
+  <text class="k" x="36" y="152">Created vault.enc.json (owner-only permissions).</text>
+  <text class="k" x="36" y="184"><tspan class="kd">$ </tspan><tspan font-weight="700">oi vault set card.number</tspan></text>
+  <text class="k" x="36" y="202">Value for card.number (hidden):</text>
+  <text class="k" x="36" y="220">Saved card.number.</text>
+
+  <rect class="shadow" x="465" y="53" width="415" height="200" rx="8"/>
+  <rect class="term" x="460" y="48" width="415" height="200" rx="8"/>
+  <circle cx="476" cy="62" r="4" fill="#55524C"/><circle cx="490" cy="62" r="4" fill="#55524C"/><circle cx="504" cy="62" r="4" fill="#E05264"/>
+  <text class="k kd" x="859" y="66" text-anchor="end">or inside oi chat</text>
+  <text class="k" x="476" y="98"><tspan class="kg">you&gt; </tspan><tspan font-weight="700">/login</tspan></text>
+  <text class="k" x="476" y="116">Website (e.g. noon.com): noon.com</text>
+  <text class="k" x="476" y="140"><tspan class="kp">[agent asks]</tspan> Login for noon.com -</text>
+  <text class="k" x="476" y="158">email or username: <tspan class="kd">&gt; </tspan>you@example.com</text>
+  <text class="k" x="476" y="182"><tspan class="kp">[agent needs a secret]</tspan> Password for</text>
+  <text class="k" x="476" y="200">noon.com: <tspan class="kd">(hidden) &gt;</tspan></text>
+  <text class="k kd" x="476" y="228"># saved as noon.email and noon.password</text>
+
+  <text class="t b" x="20" y="282">If a task needs a login you have not saved, the agent asks for it once, the same way, and saves it.</text>
+
+  <!-- 2. sign-in flow -->
+  <text class="t s" x="20" y="322"><tspan class="red">2</tspan>  WHAT HAPPENS WHEN THE AGENT SIGNS IN OR PAYS</text>
+
+  <rect class="shadow" x="25" y="343" width="152" height="112"/><rect class="card" x="20" y="338" width="152" height="112"/>
+  <text class="t h" x="32" y="360">VAULT FILE</text>
+  <text class="t b" x="32" y="384">vault.enc.json</text>
+  <text class="t b" x="32" y="400">AES-256-GCM, key</text>
+  <text class="t b" x="32" y="416">from your passphrase</text>
+  <text class="t b" x="32" y="432">(scrypt)</text>
+
+  <rect class="shadow" x="202" y="343" width="152" height="112"/><rect class="card" x="197" y="338" width="152" height="112"/>
+  <text class="t h" x="209" y="360">UNLOCK</text>
+  <text class="t b" x="209" y="384">passphrase asked</text>
+  <text class="t b" x="209" y="400">when a run starts;</text>
+  <text class="t b" x="209" y="416">values stay in</text>
+  <text class="t b" x="209" y="432">memory</text>
+
+  <rect class="shadow" x="379" y="343" width="152" height="112"/><rect class="card" x="374" y="338" width="152" height="112" stroke="#A3192D" style="stroke:#A3192D;stroke-width:1.6"/>
+  <text class="t h red" x="386" y="360">MODEL ASKS</text>
+  <text class="t b" x="386" y="384">by name only:</text>
+  <text class="t b" x="386" y="400">browser_login</text>
+  <text class="t b" x="386" y="416">fill_secret card.cvc</text>
+  <text class="t b red" x="386" y="436" font-weight="700">never the value</text>
+
+  <rect class="shadow" x="556" y="343" width="152" height="112"/><rect class="card" x="551" y="338" width="152" height="112"/>
+  <text class="t h" x="563" y="360">STDIN</text>
+  <text class="t b" x="563" y="384">to the browser</text>
+  <text class="t b" x="563" y="400">service in the</text>
+  <text class="t b" x="563" y="416">sandbox; never in</text>
+  <text class="t b" x="563" y="432">args, env or files</text>
+
+  <rect class="shadow" x="733" y="343" width="152" height="112"/><rect class="card" x="728" y="338" width="152" height="112"/>
+  <text class="t h" x="740" y="360">TYPED IN</text>
+  <text class="t b" x="740" y="384">into the page</text>
+  <text class="t b" x="740" y="400">screenshot: masked</text>
+  <text class="t b" x="740" y="416">audit log: redacted</text>
+
+  <line x1="173" y1="394" x2="195" y2="394" stroke="#1C1B19" stroke-width="1.4" marker-end="url(#a)"/>
+  <line x1="350" y1="394" x2="372" y2="394" stroke="#1C1B19" stroke-width="1.4" marker-end="url(#a)"/>
+  <line x1="527" y1="394" x2="549" y2="394" stroke="#A3192D" stroke-width="1.4" marker-end="url(#r)"/>
+  <line x1="704" y1="394" x2="726" y2="394" stroke="#A3192D" stroke-width="1.4" marker-end="url(#r)"/>
+
+  <!-- what each side sees -->
+  <text class="t s" x="20" y="494">MODEL SEES</text>
+  <rect class="pill" x="112" y="479" width="92" height="22" rx="11"/><text class="t b" x="158" y="494" text-anchor="middle">noon.email</text>
+  <rect class="pill" x="212" y="479" width="110" height="22" rx="11"/><text class="t b" x="267" y="494" text-anchor="middle">noon.password</text>
+  <rect class="pill" x="330" y="479" width="100" height="22" rx="11"/><text class="t b" x="380" y="494" text-anchor="middle">card.number</text>
+  <rect class="pill" x="438" y="479" width="74" height="22" rx="11"/><text class="t b" x="475" y="494" text-anchor="middle">card.cvc</text>
+
+  <text class="t s" x="540" y="494">SCREENSHOTS SHOW</text>
+  <rect x="660" y="479" width="220" height="22" rx="5" fill="url(#hatch)" stroke="#1C1B19" stroke-width="1"/>
+</svg>
