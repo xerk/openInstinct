@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/xerk/openInstant/actions/workflows/tests.yml"><img src="https://github.com/xerk/openInstant/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
-  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/python-3.11%2B-3776AB" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/sandbox-E2B%20(self--hosted)-1C1B19" alt="E2B self-hosted">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-A3192D" alt="MIT license"></a>
 </p>
@@ -43,7 +43,7 @@ On top of that, openInstant handles the parts that make an agent usable day to d
 
 ## Quick start
 
-You need Python 3.10+, an [Anthropic API key](https://platform.claude.com), and a self-hosted E2B
+You need Python 3.11+, an [Anthropic API key](https://platform.claude.com), and a self-hosted E2B
 (E2B Embed). Setting up E2B takes about 20 minutes:
 
 - **macOS** (Apple silicon M3 or newer): [docs/setup-macos.md](docs/setup-macos.md)
