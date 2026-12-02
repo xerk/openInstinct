@@ -15,7 +15,7 @@
   <a href="https://github.com/xerk/openInstinct/actions/workflows/tests.yml"><img src="https://github.com/xerk/openInstinct/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/sandbox-E2B%20(self--hosted)-1C1B19" alt="E2B self-hosted">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-A3192D" alt="PolyForm Noncommercial license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-A3192D" alt="AGPL-3.0 license"></a>
 </p>
 
 <p align="center"><img src="assets/demo.gif" alt="openInstinct at work: it signs in with a saved email and password, reads the sign-in code from email, types a saved card, and places an order" width="860"></p>
@@ -26,7 +26,7 @@
 Personal assistants such as [Instinct](https://instinct.com/) work by giving the AI its own
 computer, where it can browse, sign in and get things done for you. openInstinct is that
 infrastructure in a form you can run yourself: the sandbox, the browser, the vault and the
-sessions, on your own Mac or server, with the code open to read.
+sessions, open source, on your own Mac or server.
 
 It is an independent project and is not affiliated with Instinct.
 
@@ -162,7 +162,8 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE). You may use, change and share openInstinct for any
-noncommercial purpose: personal use, study, research, hobby projects, and use by charities,
-schools and public institutions. Commercial use is not allowed without a separate license;
-open an issue to ask about one.
+Copyright (C) 2026 xerk. Licensed under the [GNU AGPL-3.0](LICENSE).
+
+You can use, change and share openInstinct freely, including at work. If you distribute it, or
+run a changed version as a service that other people use over a network, you must make the full
+source available under the same license. For a commercial license without these terms, open an issue.
