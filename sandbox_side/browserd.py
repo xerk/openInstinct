@@ -83,7 +83,21 @@ CDP_PORT = int(os.environ.get("SBX_CDP_PORT", "9222"))
 CHROME_FLAGS = [
     f"--remote-debugging-port={CDP_PORT}", "--remote-debugging-address=127.0.0.1",
     "--no-first-run", "--no-default-browser-check", "--window-size=1365,900", "--password-store=basic",
+    f"--renderer-process-limit={os.environ.get('SBX_RENDERERS', '2')}",  # sites share page processes
 ]
+# Lite: Chrome's own background work off and no autoplaying video/audio. Sites cannot see these.
+if os.environ.get("SBX_LITE", "1") == "1":
+    CHROME_FLAGS += [
+        "--disable-background-networking", "--disable-component-update", "--disable-sync",
+        "--disable-default-apps", "--no-pings", "--disable-breakpad", "--metrics-recording-only",
+        "--disable-features=Translate,OptimizationHints,MediaRouter,AutofillServerCommunication",
+        "--autoplay-policy=user-gesture-required",
+    ]
+if os.environ.get("SBX_NO_IMAGES") == "1":  # lightest, but breaks image captchas and QR codes
+    CHROME_FLAGS.append("--blink-settings=imagesEnabled=false")
+if os.environ.get("SBX_NO_GPU") == "1":  # no software GPU emulation; sites can notice WebGL is missing
+    CHROME_FLAGS.append("--disable-gpu")
+MAX_TABS = int(os.environ.get("SBX_MAX_TABS", "2"))
 children: list[subprocess.Popen] = []
 
 
@@ -144,9 +158,24 @@ else:
     first_page = context.pages[0] if context.pages else context.new_page()
 state = {"page": first_page}
 
+# Logins restored from a backup: cookies saved by 'export_cookies' come back into the live browser.
+_saved_cookies = HOME / "chrome-profile" / "sbx-cookies.json"
+if MODE != "headless" and _saved_cookies.exists():
+    try:
+        context.add_cookies(json.loads(_saved_cookies.read_text()))
+    except Exception:  # a bad backup must not stop the browser
+        pass
+    _saved_cookies.unlink(missing_ok=True)
+
 
 def _on_new_page(new_page):
+    """Follow the newest tab, and close the oldest ones so at most MAX_TABS stay open (saves memory)."""
     state["page"] = new_page
+    for old in context.pages[:-MAX_TABS]:
+        try:
+            old.close()
+        except PWError:
+            pass
 
 
 context.on("page", _on_new_page)
@@ -165,9 +194,21 @@ def page():
 
 
 def frames():
+    """The main page plus only visible, reasonably large iframes (e.g. card payment boxes).
+    Hidden ad/tracker iframes are skipped: scanning them made every read take ~6 s on busy sites."""
     current = page()
     main = current.main_frame
-    return [main] + [f for f in current.frames if f is not main]
+    useful = [main]
+    for f in current.frames:
+        if f is main or not f.url.startswith("http"):
+            continue
+        try:
+            box = f.frame_element().bounding_box()
+        except PWError:
+            continue
+        if box and box["width"] >= 150 and box["height"] >= 40:
+            useful.append(f)
+    return useful[:6]
 
 
 def locate(target: str):
@@ -200,11 +241,51 @@ def locate(target: str):
     raise LookupError(f"nothing matches {target!r} (tried CSS selector, button, link, label, placeholder, text)")
 
 
+# Short wait for network calm after a page action: 0.8 s keeps pages reliable without slowing every step
+# (3 s made busy sites like hotels ~2x slower: they never go fully quiet).
+IDLE_WAIT_MS = int(os.environ.get("SBX_IDLE_WAIT_MS", "800"))
+
+
+CONSENT_JS = """() => {
+  const boxes = document.querySelectorAll('#onetrust-banner-sdk, #onetrust-consent-sdk, [id*="cookie" i],'
+    + ' [class*="cookie" i], [id*="consent" i], [class*="consent" i], [id*="didomi" i], [aria-label*="cookie" i],'
+    + ' [id*="privacy" i], [class*="privacy" i], [id*="gdpr" i], [class*="gdpr" i]');
+  const ok = /^(accept|accept all|accept all cookies|accept cookies|allow all|allow|agree|i agree|got it|ok|okay|موافق|قبول|قبول الكل)$/i;
+  for (const box of boxes) {
+    for (const b of box.querySelectorAll('button, [role=button], a')) {
+      const t = (b.innerText || b.value || '').trim(), r = b.getBoundingClientRect();
+      if (t && ok.test(t) && r.width > 0 && r.height > 0) { b.click(); return t; }
+    }
+  }
+  return null; }"""
+
+
+def accept_cookie_banner():
+    """Click 'Accept' inside a cookie/consent banner, so the agent never spends steps on it."""
+    for frame in frames():
+        try:
+            if frame.evaluate(CONSENT_JS):
+                return
+        except PWError:
+            continue
+
+
 def settle():
-    try:
-        page().wait_for_load_state("domcontentloaded", timeout=15000)
-    except PWError:
-        pass
+    """Wait until the page has loaded, then briefly until network requests calm down (dynamic pages)."""
+    for state, ms in (("domcontentloaded", 15000), ("networkidle", IDLE_WAIT_MS)):
+        if ms <= 0:
+            continue
+        try:
+            page().wait_for_load_state(state, timeout=ms)
+        except PWError:  # a page that never goes idle (live updates) is fine: carry on
+            pass
+    accept_cookie_banner()
+
+
+def summary():
+    """A short view of the page, returned with every action so the agent rarely needs a separate read."""
+    r = a_read({}, None)
+    return {"url": r["url"], "title": r["title"], "text": r["text"][:800], "elements": r["elements"][:25]}
 
 
 def a_ping(req, secret):
@@ -213,7 +294,8 @@ def a_ping(req, secret):
 
 def a_goto(req, secret):
     page().goto(req["url"], wait_until="domcontentloaded", timeout=30000)
-    return {"url": page().url, "title": page().title()}
+    settle()
+    return {"page": summary()}
 
 
 def a_back(req, secret):
@@ -228,7 +310,7 @@ def a_describe(req, secret):
 def a_click(req, secret):
     locate(req["target"]).click()
     settle()
-    return {"url": page().url, "title": page().title()}
+    return {"page": summary()}
 
 
 def a_type(req, secret):
@@ -237,7 +319,49 @@ def a_type(req, secret):
     if req.get("press_enter"):
         loc.press("Enter")
         settle()
+        return {"page": summary()}
     return {"url": page().url}
+
+
+USER_FIELDS = ('input[type=email], input[autocomplete=username], input[autocomplete=email], input[type=tel], '
+               'input[name*=email i], input[name*=user i], input[name*=login i], input[id*=email i], input[id*=user i]')
+
+
+def visible_first(selector):
+    for frame in frames():
+        loc = frame.locator(selector)
+        for i in range(min(loc.count(), 5)):
+            if loc.nth(i).is_visible():
+                return loc.nth(i)
+    return None
+
+
+def a_login(req, secret):
+    """Sign in on the current page with a saved login (one-page or two-page forms like Google's).
+    The secret is JSON {"user", "password"}; values are never returned."""
+    creds = json.loads(secret or "{}")
+    filled = []
+    user_box, pass_box = visible_first(USER_FIELDS), visible_first("input[type=password]")
+    if user_box and creds.get("user"):
+        user_box.fill(creds["user"])
+        filled.append("username")
+        if not pass_box:  # two-page sign-in: send the username, wait for the password page
+            user_box.press("Enter")
+            settle()
+            for _ in range(12):
+                pass_box = visible_first("input[type=password]")
+                if pass_box:
+                    break
+                page().wait_for_timeout(500)
+    if pass_box and creds.get("password"):
+        pass_box.fill(creds["password"])
+        pass_box.evaluate("e => e.setAttribute('data-sbx-secret', '1')")
+        pass_box.press("Enter")
+        settle()
+        filled.append("password")
+    if not filled:
+        raise LookupError("no sign-in form found on this page")
+    return {"filled": filled, "page": summary()}
 
 
 def a_fill_secret(req, secret):
@@ -342,6 +466,14 @@ def a_wait(req, secret):
 def a_fingerprint(req, secret):
     seen = page().evaluate("() => ({webdriver: navigator.webdriver, userAgent: navigator.userAgent})")
     return {**seen, "mode": MODE, "chrome_sandbox": CHROME_SANDBOX}
+
+
+def a_export_cookies(req, secret):
+    """Write all live cookies into the profile folder, so a profile backup has the newest logins."""
+    cookies = context.cookies()
+    _saved_cookies.write_text(json.dumps(cookies))
+    _saved_cookies.chmod(0o600)
+    return {"cookies": len(cookies)}
 
 
 def a_quit(req, secret):

@@ -45,7 +45,9 @@ Type what you want (`check my Gmail`, `sign in to noon`, `run this script`). Whe
 for email + password (hidden) and saves them in the vault. `/login` adds one yourself, `/vault` lists names, `exit` ends.
 Sessions are saved: `exit` (or closing the terminal) pauses the sandbox with its logins, open pages and files, and
 saves the conversation in `sessions/`; the next `python run.py chat` resumes it. `/end` deletes it, `--new` starts
-fresh, `--session NAME` keeps several. Paused sessions are kept 30 days (`SBX_SESSION_KEEP_DAYS`).
+fresh, `--session NAME` keeps several. Idle sessions pause after 10 min (`SBX_IDLE_MINUTES`) and are kept 30 days
+(`SBX_SESSION_KEEP_DAYS`). Browser logins are also backed up encrypted in `profiles/` and restored into any new
+sandbox, so they survive even a killed or expired session.
 Light and free: a 3-line instruction, any public site, any command or file, payments without asking (logged;
 `--ask-pay` asks first). Kept: Claude never sees passwords (the vault fills them), home network blocked.
 

@@ -24,6 +24,7 @@ class Settings:
     model: str
     effort: str
     browser_template: str
+    chat_template: str
     base_template: str
     vault_path: Path
     results_dir: Path
@@ -32,6 +33,7 @@ class Settings:
     swap_growth_stop_gb: float
     sandbox_timeout_s: int
     session_keep_days: int
+    idle_minutes: int
     project_tag: str = "e2b-spark-test"
 
 
@@ -42,6 +44,7 @@ def settings() -> Settings:
         model=env("SBX_MODEL", "claude-haiku-5-5"),
         effort=env("SBX_EFFORT", "medium"),
         browser_template=env("SBX_BROWSER_TEMPLATE", "sbx-browser"),
+        chat_template=env("SBX_CHAT_TEMPLATE", env("SBX_BROWSER_TEMPLATE", "sbx-browser")),
         base_template=env("SBX_BASE_TEMPLATE", "base"),
         vault_path=Path(env("SBX_VAULT_PATH", str(ROOT / "vault.enc.json"))),
         results_dir=Path(env("SBX_RESULTS_DIR", str(ROOT / "results"))),
@@ -50,4 +53,5 @@ def settings() -> Settings:
         swap_growth_stop_gb=float(env("SBX_SWAP_GROWTH_STOP_GB", "2")),
         sandbox_timeout_s=int(env("SBX_SANDBOX_TIMEOUT_S", "900")),
         session_keep_days=int(env("SBX_SESSION_KEEP_DAYS", "30")),
+        idle_minutes=int(env("SBX_IDLE_MINUTES", "10")),
     )

@@ -61,9 +61,9 @@ def cmd_template(args) -> int:
                  " && rm -rf /var/lib/apt/lists/* /root/.cache /usr/share/doc /usr/share/man",
                  user="root")
     )
-    say(f"Building '{CFG.browser_template}' (1 CPU, 1536 MB, 2 GB free disk). This takes a few minutes...")
+    say(f"Building '{args.name}' ({args.cpu} CPU, {args.mem} MB). This takes a few minutes...")
     # min_free_disk_mb: without it the disk is 100% full after Chromium is installed.
-    Template.build(image, CFG.browser_template, cpu_count=1, memory_mb=1536, min_free_disk_mb=2048,
+    Template.build(image, args.name, cpu_count=args.cpu, memory_mb=args.mem, min_free_disk_mb=2048,
                    skip_cache=args.fresh, on_build_logs=lambda entry: say(f"  {entry}"))
     say("Done.")
     return 0
@@ -358,6 +358,7 @@ def open_or_create_vault():
 
 
 SESSIONS = ROOT / "sessions"
+PROFILES = ROOT / "profiles"  # encrypted browser login backups (cookies + site data)
 
 
 def _block_type(block) -> str | None:
@@ -410,28 +411,45 @@ def cmd_chat(args) -> int:
             Sandbox.kill(state["sandbox_id"])
         except Exception:
             pass
+        archive = SESSIONS / f"{args.session}-archive-{RUN_ID}.json"
+        (SESSIONS / f"{args.session}.json").rename(archive)  # never lose history: keep the old conversation
+        say(f"Started fresh. The old conversation is kept in {archive}")
         state = None
-    box = None
+    box, lost, resumed = None, False, False
+    profile_file = PROFILES / f"{args.session}.profile.enc"
     if state:
         try:
             box = Box.resume(CFG, state["sandbox_id"])
+            resumed = True
             say(f"Resumed session '{args.session}': browser, logins and files as you left them.")
-        except Exception as err:
-            say(f"Could not resume the saved session ({str(err)[:100]}). Starting a new one.")
-            state = None
+        except Exception:
+            say("The saved computer is gone (killed or expired): new browser and files, conversation kept.")
+            lost = True
     if box is None:
-        box = Box(CFG, CFG.browser_template, run_id=RUN_ID, internet=True, keep_days=CFG.session_keep_days)
+        box = Box(CFG, CFG.chat_template, run_id=RUN_ID, internet=True, keep_days=CFG.session_keep_days)
 
     agent, ended = None, False
+    idle = CFG.idle_minutes * 60  # an idle session pauses after this (no CPU/memory used while paused)
     try:
-        box.keep_alive(3600)
+        box.keep_alive(idle)
         if not box.browser_alive():
+            if not resumed and profile_file.exists():
+                try:
+                    box.import_profile(vault.unseal(profile_file.read_bytes()))
+                    say("Restored your browser logins from the last backup.")
+                except Exception as err:
+                    say(f"(Could not restore the browser logins: {str(err)[:80]})")
             box.start_browser(demo_shop=False)
+        elif state and box.browser_outdated():
+            say("Updating the browser in this session (logins are kept)...")
+            box.restart_browser()
         agent = make_agent(box, secrets=secrets, localhost=False, domains=domains, browser=True, auto_approve=auto)
         note = ""
         if state:
             agent.messages = state["messages"]
             note = f"(Session resumed. Secret names you may use: {', '.join(sorted(secrets)) or 'none'}.) "
+            if lost:
+                note += "(Your computer was reset: browser logins, open pages and files from before are gone.) "
 
         def save(new: dict) -> None:
             for name, value in new.items():
@@ -440,6 +458,26 @@ def cmd_chat(args) -> int:
             say(f"[vault] saved {', '.join(sorted(new))}")
 
         agent.save_secrets = save
+        awake = [time.time()]
+
+        def stay_awake() -> None:  # refresh the idle timer while the agent works (at most once a minute)
+            if time.time() - awake[0] > 60:
+                box.keep_alive(idle)
+                awake[0] = time.time()
+
+        agent.on_tool = stay_awake
+        last_backup = [0.0]
+
+        def backup_logins(force: bool = False) -> None:
+            """Encrypted copy of the browser's logins on this machine, so they survive a lost sandbox."""
+            if not force and time.time() - last_backup[0] < 120:
+                return
+            data = box.export_profile()
+            if data:
+                PROFILES.mkdir(mode=0o700, exist_ok=True)
+                profile_file.write_bytes(vault.seal(data))
+                profile_file.chmod(0o600)
+                last_backup[0] = time.time()
         if args.watch:
             live_view(agent, box)
         say(f"Ready. Logins: {', '.join(sorted(secrets)) or 'none yet'}.\n"
@@ -464,10 +502,11 @@ def cmd_chat(args) -> int:
                     note += f"(I added a login: {key}.email and {key}.password.) "
                 continue
             if request:
-                box.keep_alive(3600)
+                box.keep_alive(idle)
                 try:
                     agent.run(note + request)
                     note = ""
+                    backup_logins()
                 except KeyboardInterrupt:
                     trim_unfinished(agent.messages)
                     say("[stopped this task]")
@@ -477,10 +516,15 @@ def cmd_chat(args) -> int:
         if ended:
             box.kill()
             (SESSIONS / f"{args.session}.json").unlink(missing_ok=True)
-            say("Session deleted (sandbox and saved conversation).")
+            profile_file.unlink(missing_ok=True)
+            say("Session deleted (sandbox, saved conversation and browser logins backup).")
         else:
             if agent is not None:
                 save_session(args.session, box, agent)
+                try:
+                    backup_logins(force=True)
+                except Exception:
+                    pass
             paused = box.pause()
             say(f"Saved session '{args.session}'. " + ("Sandbox paused: logins, pages and files are kept. "
                 "Run 'python run.py chat' to continue." if paused else "The sandbox could not pause; "
@@ -513,6 +557,9 @@ def main() -> int:
     p_chat.add_argument("--new", action="store_true", help="delete the saved session and start fresh")
     p_tpl = sub.add_parser("template")
     p_tpl.add_argument("--fresh", action="store_true", help="rebuild without the cache")
+    p_tpl.add_argument("--name", default=CFG.browser_template, help="image name (chat uses sbx-chat)")
+    p_tpl.add_argument("--cpu", type=int, default=1)
+    p_tpl.add_argument("--mem", type=int, default=1536, help="memory in MB")
     p_load = sub.add_parser("load")
     p_load.add_argument("--count", type=int, default=10)
     p_load.add_argument("--minutes", type=float, default=10)

@@ -93,6 +93,7 @@ class FakeClient:
     def __init__(self, turns):
         self.turns, self.sent = list(turns), []
         self.messages = self
+        self.beta = SimpleNamespace(messages=self)
 
     def create(self, **kw):
         self.sent.append(json.dumps(kw["messages"], default=lambda o: getattr(o, "__dict__", str(o))))
@@ -201,6 +202,24 @@ class AgentTest(unittest.TestCase):
         self.assertTrue(any(a["action"] == "click" for a, _ in box.calls))
         self.assertFalse(any(x.startswith("approve_purchase") for x in human.log))
         self.assertIn("payment_click", audit)
+
+    def test_browser_login_uses_saved_login_by_site(self):
+        self.assertEqual(Agent.site_key("https://accounts.google.com/signin")[1], "google")
+        self.assertEqual(Agent.site_key("https://www.deliveroo.ae/menu")[1], "deliveroo")
+        box, client = FakeBox(), FakeClient([
+            [tool_use(1, "browser_login", site="https://accounts.google.com")],
+            [SimpleNamespace(type="text", text="signed in")],
+        ])
+        with tempfile.TemporaryDirectory() as d:
+            r = Redactor()
+            Agent(box, model="m", effort="medium", policy=Policy(["*"]),
+                  secrets={"google.email": "me@x.com", "google.password": "G00gle-Pass!"}, human=ScriptedHuman(),
+                  audit=AuditLog(Path(d) / "a.jsonl", r), redact=r, client=client).run("sign in")
+        action, secret = box.calls[-1]
+        self.assertEqual(action["action"], "login")
+        self.assertEqual(json.loads(secret), {"user": "me@x.com", "password": "G00gle-Pass!"})
+        for sent in client.sent:
+            self.assertNotIn("G00gle-Pass!", sent)
 
     def test_declined_purchase_stays_blocked(self):
         box, *_ = self.run_agent([

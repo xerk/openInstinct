@@ -107,6 +107,21 @@ class Vault:
             Path(tmp).unlink(missing_ok=True)
             raise
 
+    def seal(self, data: bytes) -> bytes:
+        """Encrypt any blob (e.g. a browser profile backup) with this vault's passphrase."""
+        salt, nonce = os.urandom(16), os.urandom(12)
+        key = _key(self._passphrase, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P)
+        return b"SBX1" + salt + nonce + AESGCM(key).encrypt(nonce, data, b"sbx-blob-v1")
+
+    def unseal(self, blob: bytes) -> bytes:
+        if blob[:4] != b"SBX1":
+            raise VaultError("Not a sealed file")
+        key = _key(self._passphrase, blob[4:20], SCRYPT_N, SCRYPT_R, SCRYPT_P)
+        try:
+            return AESGCM(key).decrypt(blob[20:32], blob[32:], b"sbx-blob-v1")
+        except InvalidTag:
+            raise VaultError("Wrong passphrase, or the file was changed") from None
+
     def names(self) -> list[str]:
         return sorted(self._data)
 

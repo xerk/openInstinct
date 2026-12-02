@@ -50,6 +50,18 @@ class Box:
     def browser_alive(self) -> bool:
         return bool(self.browser({"action": "ping"}, timeout=15).get("ok"))
 
+    def browser_outdated(self) -> bool:
+        """True when the browser service in a resumed sandbox is older than the local code."""
+        import hashlib
+        local = hashlib.sha256((SANDBOX_SIDE / "browserd.py").read_bytes()).hexdigest()
+        remote = self.run(f"sha256sum {SBX_DIR}/browserd.py 2>/dev/null")["stdout"].split()
+        return not remote or remote[0] != local
+
+    def restart_browser(self) -> None:
+        """Restart the browser service with the current code. Logins stay (the Chrome profile is on disk)."""
+        self.run("pkill -f browserd.py; pkill -f chrome-linux; pkill Xvfb; sleep 1; true")
+        self.start_browser(demo_shop=False)
+
     # ---- commands and files
     def run(self, cmd: str, timeout: int = 60, cwd: str = WORK) -> dict:
         try:
@@ -69,7 +81,7 @@ class Box:
         return [f"{e.name}{'/' if str(e.type).endswith('DIR') else ''}" for e in self.sbx.files.list(path)]
 
     # ---- browser (needs the sbx-browser template)
-    def start_browser(self, demo_shop: bool = True) -> None:
+    def start_browser(self, demo_shop: bool = True, browser_env: dict | None = None) -> None:
         self.sbx.files.make_dir(SBX_DIR)
         self.write(f"{SBX_DIR}/token", secrets.token_hex(24))
         for name in ("browserd.py", "bctl.py", "demo_shop.py"):
@@ -77,7 +89,12 @@ class Box:
         self.run(f"chmod 700 {SBX_DIR} && chmod 600 {SBX_DIR}/token")
         if demo_shop:
             self.sbx.commands.run(f"python3 {SBX_DIR}/demo_shop.py > {SBX_DIR}/shop.log 2>&1", background=True)
-        self.sbx.commands.run(f"python3 {SBX_DIR}/browserd.py > {SBX_DIR}/browserd.log 2>&1", background=True)
+        if browser_env is None:  # lite options from the host's .env (SBX_LITE, SBX_MAX_TABS, SBX_NO_IMAGES, ...)
+            import os
+            names = ("SBX_LITE", "SBX_RENDERERS", "SBX_MAX_TABS", "SBX_NO_IMAGES", "SBX_NO_GPU", "SBX_IDLE_WAIT_MS")
+            browser_env = {n: os.environ[n] for n in names if os.environ.get(n)}
+        self.sbx.commands.run(f"python3 {SBX_DIR}/browserd.py > {SBX_DIR}/browserd.log 2>&1", background=True,
+                              envs=browser_env or None)
         for _ in range(90):
             if self.browser({"action": "ping"}).get("ok"):
                 return
@@ -101,6 +118,25 @@ class Box:
             return json.loads(out.strip().splitlines()[-1])
         except (CommandExitException, ValueError, IndexError) as err:
             return {"ok": False, "error": f"browser call failed: {err}"}
+
+    def export_profile(self) -> bytes | None:
+        """The browser's logins (cookies + site data, no caches) as a .tgz, taken from the live browser."""
+        self.browser({"action": "export_cookies"})
+        r = self.run(f"cd {SBX_DIR} && tar czf /tmp/sbx-profile.tgz --warning=no-file-changed "
+                     "--exclude='*Cache*' --exclude='*/Singleton*' --exclude='*/Crashpad' chrome-profile; "
+                     "rc=$?; [ $rc -le 1 ] && echo ok", timeout=120)
+        if "ok" not in r["stdout"]:
+            return None
+        data = self.read("/tmp/sbx-profile.tgz")
+        self.run(f"rm -f /tmp/sbx-profile.tgz {SBX_DIR}/chrome-profile/sbx-cookies.json")
+        return data
+
+    def import_profile(self, data: bytes) -> None:
+        """Put a saved profile back before the browser starts."""
+        self.sbx.files.make_dir(SBX_DIR)
+        self.write("/tmp/sbx-profile.tgz", data)
+        self.run(f"cd {SBX_DIR} && rm -rf chrome-profile && tar xzf /tmp/sbx-profile.tgz && "
+                 "rm -f /tmp/sbx-profile.tgz && chmod -R go-rwx chrome-profile", timeout=120)
 
     def demo_sms(self) -> str:
         """The demo shop's 'SMS' (simulates the user's phone). Never shown to the model."""
@@ -133,12 +169,20 @@ class Box:
 
 def kill_all(cfg: Settings) -> int:
     """Kill every sandbox this project started (tagged with metadata project=...)."""
-    killed = 0
-    pages = Sandbox.list(query=SandboxQuery(metadata={"project": cfg.project_tag}))
-    while pages.has_next:
-        for info in pages.next_items():
-            killed += bool(Sandbox.kill(info.sandbox_id))
-    return killed
+    try:
+        ids = []
+        pages = Sandbox.list(query=SandboxQuery(metadata={"project": cfg.project_tag}))
+        while pages.has_next:
+            ids += [info.sandbox_id for info in pages.next_items()]
+    except KeyError:  # newer SDK vs older self-hosted API (missing 'pausedRetentionSeconds'): ask the API directly
+        import os
+        import urllib.request
+        url = os.environ.get("E2B_API_URL", "https://api.e2b.app").rstrip("/") + "/sandboxes"
+        req = urllib.request.Request(url, headers={"X-API-Key": os.environ.get("E2B_API_KEY", "")})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            ids = [s["sandboxID"] for s in json.load(resp)
+                   if (s.get("metadata") or {}).get("project") == cfg.project_tag]
+    return sum(bool(Sandbox.kill(i)) for i in ids)
 
 
 def host_mem_available_gb() -> float | None:
