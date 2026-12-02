@@ -1,0 +1,9 @@
+.env
+.env.e2b
+vault.enc.json
+.vault-*
+results/
+.venv/
+__pycache__/
+sessions/
+*.log
