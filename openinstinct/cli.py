@@ -535,8 +535,17 @@ def cmd_killall(args) -> int:
     return 0
 
 
+def _version() -> str:
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version("openinstinct")
+    except PackageNotFoundError:
+        return "unknown"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--version", action="version", version=f"openInstinct {_version()}")
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("check", "browser", "build", "killall"):
         sub.add_parser(name)

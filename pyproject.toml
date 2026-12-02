@@ -1,20 +1,20 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "openinstinct"
-version = "0.1.0"
-description = "An AI agent with its own computer: real Chrome and a terminal in a self-hosted E2B sandbox, with an encrypted vault and saved sessions."
+version = "0.1.0b1"
+description = "Your own infrastructure for a personal AI assistant: a real Chrome and a terminal in a self-hosted E2B sandbox, an encrypted vault and sessions that last."
 readme = "README.md"
-license = { text = "PolyForm-Noncommercial-1.0.0" }
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "xerk" }]
 keywords = ["ai-agent", "browser-automation", "e2b", "sandbox", "claude", "playwright", "computer-use"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
-    "License :: Other/Proprietary License",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
     "Topic :: Internet :: WWW/HTTP :: Browsers",
