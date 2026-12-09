@@ -14,6 +14,12 @@ PURCHASE_RE = re.compile(
     r"ادفع|اشتر|إتمام\s*الشراء|تأكيد\s*الطلب)",
     re.IGNORECASE,
 )
+# The click that actually pays. "Buy now" or "Checkout" only move to the next step.
+FINAL_RE = re.compile(
+    r"(place\s*(your\s*)?order|\bpay\b|pay\s*now|\bpurchase\b|complete\s*(order|purchase|payment)|"
+    r"confirm\s*(order|payment|purchase)|submit\s*order|ادفع|إتمام\s*الشراء|تأكيد\s*الطلب)",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -47,20 +53,19 @@ class Policy:
 
 
 class PurchaseGate:
-    """A human approval allows exactly one purchase-like click within a short window."""
+    """One human approval covers one checkout for 30 minutes: steps like "Buy now" pass, the paying click ends it."""
 
-    def __init__(self, max_purchases: int = 1, ttl_s: int = 180) -> None:
-        self.max_purchases = max_purchases
+    def __init__(self, ttl_s: int = 1800) -> None:
         self.ttl_s = ttl_s
-        self.purchases = 0
         self._approved_until = 0.0
 
     def approve(self) -> None:
         self._approved_until = time.time() + self.ttl_s
 
-    def consume(self) -> bool:
-        if time.time() <= self._approved_until and self.purchases < self.max_purchases:
-            self.purchases += 1
+    def consume(self, label: str = "") -> bool:
+        """May this purchase-like click go ahead? A paying click (or one we cannot name) uses up the approval."""
+        if time.time() > self._approved_until:
+            return False
+        if not label or FINAL_RE.search(label):
             self._approved_until = 0.0
-            return True
-        return False
+        return True

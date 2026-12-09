@@ -45,6 +45,8 @@ class Settings:
     sandbox_timeout_s: int
     session_keep_days: int
     idle_minutes: int
+    runtime: str = "auto"  # where the agent works: e2b, local (this computer), or auto
+    local_trust: bool = False  # local mode: run commands without asking
     project_tag: str = "openinstinct"
 
 
@@ -57,10 +59,12 @@ def settings() -> Settings:
         browser_template=env("SBX_BROWSER_TEMPLATE", "sbx-browser"),
         chat_template=env("SBX_CHAT_TEMPLATE", env("SBX_BROWSER_TEMPLATE", "sbx-browser")),
         base_template=env("SBX_BASE_TEMPLATE", "base"),
-        vault_path=Path(env("SBX_VAULT_PATH", str(ROOT / "vault.enc.json"))),
+        vault_path=ROOT / env("SBX_VAULT_PATH", "vault.enc.json"),  # a relative path is inside the data folder
         results_dir=Path(env("SBX_RESULTS_DIR", str(ROOT / "results"))),
         mem_stop_gb=float(env("SBX_MEM_STOP_GB", "8")),
         sandbox_timeout_s=int(env("SBX_SANDBOX_TIMEOUT_S", "900")),
         session_keep_days=int(env("SBX_SESSION_KEEP_DAYS", "30")),
         idle_minutes=int(env("SBX_IDLE_MINUTES", "10")),
+        runtime=env("SBX_RUNTIME", "auto").lower(),
+        local_trust=env("SBX_LOCAL_TRUST", "0") == "1",
     )

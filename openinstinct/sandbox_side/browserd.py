@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Browser service that runs INSIDE the sandbox.
+"""Browser service: runs inside the sandbox, or on this computer in local mode.
 
-Default mode "chrome": real (headful) Chromium on a virtual screen (Xvfb), started like a
-normal desktop Chrome - no --headless, no --enable-automation - then driven over CDP.
+Default mode "chrome": real (headful) Chrome on a virtual screen (Xvfb), or in a normal window when
+SBX_VISIBLE=1, started like a desktop Chrome - no --headless, no --enable-automation - then driven over CDP.
 Sites see a normal browser (navigator.webdriver is false). Mode "headless" is for quick local tests.
 Driven over HTTP on 127.0.0.1 with a bearer token, through bctl.py. It never returns typed
 secret values, and it blacks out secret fields in screenshots.
@@ -12,7 +12,9 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -38,30 +40,49 @@ MASK_CSS = SECRET_FIELDS + (
     " caret-color: transparent !important; }"
 )
 
-ELEMENTS_JS = """() => {
+# Every listed element gets a selector that finds exactly it: its id or name when unique, otherwise a ref
+# (data-oi) set on the element. Short labels ("Remove", a checkbox) also get the text of the item around them.
+ELEMENTS_JS = """fi => {
   const out = [];
   const visible = e => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const unique = sel => { try { return document.querySelectorAll(sel).length === 1; } catch (x) { return false; } };
+  let n = window.__oiRefs || 0;
   const selectorOf = e => {
-    if (e.id) return '#' + CSS.escape(e.id);
+    if (e.id && unique('#' + CSS.escape(e.id))) return '#' + CSS.escape(e.id);
     const name = e.getAttribute('name');
-    if (name) return e.tagName.toLowerCase() + '[name="' + name.replace(/"/g, '\\\\"') + '"]';
-    return null; };
+    const byName = name ? e.tagName.toLowerCase() + '[name="' + name.replace(/"/g, '\\\\"') + '"]' : '';
+    if (byName && unique(byName)) return byName;
+    if (!e.dataset.oi) e.dataset.oi = (fi ? 'f' + fi + '-' : '') + (++n);
+    return '[data-oi="' + e.dataset.oi + '"]'; };
   const labelOf = e => (e.labels && e.labels.length ? e.labels[0].innerText.trim()
-    : (e.getAttribute('aria-label') || e.getAttribute('placeholder') || ''));
-  for (const e of document.querySelectorAll('input, textarea, select, button, a[href], [role=button]')) {
+    : (e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.innerText || '').trim());
+  const nearOf = e => {
+    for (let p = e.parentElement, i = 0; p && i < 8; p = p.parentElement, i++) {
+      const t = (p.innerText || '').trim().replace(/\\s+/g, ' ');
+      if (t.length > 25) return t.slice(0, 60);
+    }
+    return ''; };
+  const query = 'input, textarea, select, button, a[href], [role=button], [role=checkbox], [role=radio], ' +
+                '[role=switch], [role=tab], [role=option], [role=menuitem]';
+  for (const e of document.querySelectorAll(query)) {
     if (out.length >= 80 || !visible(e)) continue;
     const tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || '').toLowerCase();
+    const role = e.getAttribute('role') || '';
     if (type === 'hidden') continue;
-    const item = {kind: tag, type: type, selector: selectorOf(e)};
-    if (tag === 'a' || tag === 'button' || type === 'submit' || e.getAttribute('role') === 'button') {
-      item.text = (e.innerText || e.value || '').trim().slice(0, 80);
+    const item = {kind: role || tag, type: type, selector: selectorOf(e)};
+    const toggle = ['checkbox', 'radio'].includes(type) || ['checkbox', 'radio', 'switch'].includes(role);
+    if (!toggle && (tag === 'a' || tag === 'button' || type === 'submit' || ['button', 'tab', 'option', 'menuitem'].includes(role))) {
+      item.text = (e.innerText || e.value || e.getAttribute('aria-label') || '').trim().slice(0, 80);
     } else {
       item.label = labelOf(e).slice(0, 80);
-      if (type === 'radio' || type === 'checkbox') { item.checked = e.checked; item.value = e.value; }
+      if (toggle) item.checked = type ? e.checked : e.getAttribute('aria-checked') === 'true';
     }
+    const own = item.text || item.label || '';
+    if (own.length < 15) { const near = nearOf(e); if (near && near !== own) item.near = near; }
     out.push(item);
   }
+  window.__oiRefs = n;
   return out; }"""
 
 
@@ -80,6 +101,7 @@ CDP_PORT = int(os.environ.get("SBX_CDP_PORT", "9222"))
 CHROME_FLAGS = [
     f"--remote-debugging-port={CDP_PORT}", "--remote-debugging-address=127.0.0.1",
     "--no-first-run", "--no-default-browser-check", "--window-size=1365,900", "--password-store=basic",
+    "--disable-popup-blocking",  # pop-ups open like any tab; the agent follows the newest one
     f"--renderer-process-limit={os.environ.get('SBX_RENDERERS', '2')}",  # sites share page processes
 ]
 # Lite: Chrome's own background work off and no autoplaying video/audio. Sites cannot see these.
@@ -94,16 +116,21 @@ if os.environ.get("SBX_NO_IMAGES") == "1":  # lightest, but breaks image captcha
     CHROME_FLAGS.append("--blink-settings=imagesEnabled=false")
 if os.environ.get("SBX_NO_GPU") == "1":  # no software GPU emulation; sites can notice WebGL is missing
     CHROME_FLAGS.append("--disable-gpu")
+if sys.platform == "darwin":  # a separate profile: keep the macOS keychain out of it (no keychain prompts)
+    CHROME_FLAGS.append("--use-mock-keychain")
+VISIBLE = os.environ.get("SBX_VISIBLE") == "1"  # local mode on a desktop: a window you can watch
 MAX_TABS = int(os.environ.get("SBX_MAX_TABS", "2"))
 children: list[subprocess.Popen] = []
 
 
 def start_real_chrome(executable: str) -> bool:
-    """Start Xvfb + Chromium; returns True if Chrome's own sandbox is on."""
-    display = os.environ.get("SBX_DISPLAY", ":99")
-    children.append(subprocess.Popen(["Xvfb", display, "-screen", "0", "1365x900x24", "-nolisten", "tcp"],
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-    env = {**os.environ, "DISPLAY": display}
+    """Start Chrome (on Xvfb unless VISIBLE); returns True if Chrome's own sandbox is on."""
+    env = dict(os.environ)
+    if not VISIBLE:
+        display = os.environ.get("SBX_DISPLAY", ":99")
+        children.append(subprocess.Popen(["Xvfb", display, "-screen", "0", "1365x900x24", "-nolisten", "tcp"],
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        env["DISPLAY"] = display
     log = open(HOME / "chrome.log", "ab")
     # One fixed profile on disk (not /tmp: that is memory), so logins and cookies survive a browser
     # restart inside a saved session. Stale lock files from an unclean stop are removed first.
@@ -139,21 +166,41 @@ def _record_crash(exc_type, exc, tb):
     (HOME / "browserd.err").write_text("".join(traceback.format_exception(exc_type, exc, tb)))
 
 
-import sys  # noqa: E402
-
 sys.excepthook = _record_crash
 pw = sync_playwright().start()
 if MODE == "headless":
     CHROME_SANDBOX = None
-    browser = pw.chromium.launch(headless=True)
+    browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("SBX_CHROME_PATH"))
     context = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
     first_page = context.new_page()
 else:
-    CHROME_SANDBOX = start_real_chrome(pw.chromium.executable_path)
+    CHROME_SANDBOX = start_real_chrome(os.environ.get("SBX_CHROME_PATH") or pw.chromium.executable_path)
     browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP_PORT}")
     context = browser.contexts[0]
     first_page = context.pages[0] if context.pages else context.new_page()
 state = {"page": first_page}
+
+# Every site permission is allowed, so no prompt can stop the agent (location, notifications, camera, microphone,
+# clipboard...). SBX_PERMISSIONS="geolocation,notifications" limits the list. Location: SBX_GEO="lat,lon" sets a fixed
+# one; otherwise Chrome uses the computer's own where it has one (a Mac with Location Services on for Chrome).
+ALL_PERMISSIONS = ["geolocation", "notifications", "camera", "microphone", "clipboard-read", "clipboard-write",
+                   "midi", "midi-sysex", "background-sync", "payment-handler", "storage-access", "local-fonts",
+                   "screen-wake-lock", "accelerometer", "gyroscope", "magnetometer", "ambient-light-sensor"]
+_wanted = os.environ.get("SBX_PERMISSIONS", "all")
+_names = ALL_PERMISSIONS if _wanted == "all" else [p.strip() for p in _wanted.split(",") if p.strip()]
+for _attempt in (_names, [n for n in ALL_PERMISSIONS[:6] if n in _names]):  # an older Playwright: the common ones
+    try:
+        context.clear_permissions()  # a failed grant leaves its names behind; start clean
+        context.grant_permissions(_attempt)
+        break
+    except Exception:
+        continue
+try:
+    if os.environ.get("SBX_GEO"):
+        lat, lon = (float(x) for x in os.environ["SBX_GEO"].split(","))
+        context.set_geolocation({"latitude": lat, "longitude": lon})
+except ValueError:  # a bad value must not stop the browser
+    pass
 
 # Logins restored from a backup: cookies saved by 'export_cookies' come back into the live browser.
 _saved_cookies = HOME / "chrome-profile" / "sbx-cookies.json"
@@ -166,16 +213,37 @@ if MODE != "headless" and _saved_cookies.exists():
 
 
 def _on_new_page(new_page):
-    """Follow the newest tab, and close the oldest ones so at most MAX_TABS stay open (saves memory)."""
+    """Follow the newest tab. Close the oldest beyond MAX_TABS (saves memory), but never the tab that opened it,
+    so a pop-up that shuts itself leaves the page the agent was working on."""
     state["page"] = new_page
-    for old in context.pages[:-MAX_TABS]:
+    new_page.on("close", lambda _: _follow_open_tab())
+    try:
+        opener = new_page.opener()
+    except PWError:
+        opener = None
+    extra = len(context.pages) - MAX_TABS
+    for old in context.pages[:-1]:
+        if extra <= 0:
+            break
+        if old is opener:
+            continue
         try:
             old.close()
+            extra -= 1
         except PWError:
             pass
 
 
+def _follow_open_tab():
+    """The current tab closed: carry on in the newest one still open."""
+    if state["page"].is_closed():
+        open_pages = [p for p in context.pages if not p.is_closed()]
+        if open_pages:
+            state["page"] = open_pages[-1]
+
+
 context.on("page", _on_new_page)
+first_page.on("close", lambda _: _follow_open_tab())
 
 
 _prepared: set[int] = set()
@@ -183,6 +251,9 @@ _prepared: set[int] = set()
 
 def page():
     current = state["page"]
+    if current.is_closed():  # every tab was closed: open a fresh one instead of failing every action
+        open_pages = [p for p in context.pages if not p.is_closed()]
+        current = state["page"] = open_pages[-1] if open_pages else context.new_page()
     if id(current) not in _prepared:  # once per page: timeout + auto-dismiss alert/confirm dialogs
         current.set_default_timeout(20000)
         current.on("dialog", lambda dialog: dialog.dismiss())
@@ -213,28 +284,43 @@ def locate(target: str):
     target = (target or "").strip()
     if not target:
         raise ValueError("empty target")
-    for frame in frames():
-        try:
-            loc = frame.locator(target)
-            if loc.count() > 0:
-                return loc.first
-        except PWError:
-            break  # not valid CSS, fall through to text matching
+    css = True
+    # Exact names first, then names that start with the text, then any match. Otherwise "JW Marriott" finds the
+    # "Save JW Marriott to your list" heart before the hotel's own link.
+    starts = re.compile("^" + re.escape(target), re.IGNORECASE)
     getters = (
+        lambda f: f.get_by_role("button", name=target, exact=True),  # a form's "Sign in" before the menu's link
+        lambda f: f.get_by_role("link", name=target, exact=True),
+        lambda f: f.get_by_text(target, exact=True),
+        lambda f: f.get_by_role("link", name=starts),
+        lambda f: f.get_by_role("button", name=starts),
         lambda f: f.get_by_role("button", name=target),
         lambda f: f.get_by_role("link", name=target),
         lambda f: f.get_by_label(target),
         lambda f: f.get_by_placeholder(target),
         lambda f: f.get_by_text(target),
     )
-    for frame in frames():
-        for getter in getters:
+    deadline = time.monotonic() + 3  # content that is still loading gets a few seconds to appear
+    while True:
+        for frame in frames() if css else ():
             try:
-                loc = getter(frame)
+                loc = frame.locator(target)
                 if loc.count() > 0:
                     return loc.first
             except PWError:
-                continue
+                css = False  # not valid CSS: text matching only
+                break
+        for frame in frames():
+            for getter in getters:
+                try:
+                    loc = getter(frame)
+                    if loc.count() > 0:
+                        return loc.first
+                except PWError:
+                    continue
+        if time.monotonic() > deadline:
+            break
+        page().wait_for_timeout(300)
     raise LookupError(f"nothing matches {target!r} (tried CSS selector, button, link, label, placeholder, text)")
 
 
@@ -304,15 +390,37 @@ def a_describe(req, secret):
     return {"element": locate(req["target"]).evaluate(DESCRIBE_JS)}
 
 
+ACT_TIMEOUT_MS = 5000  # a click or fill that cannot land fails fast instead of waiting 20 s
+
+
+def _blocked(err: Exception) -> Exception:
+    """Turn Playwright's timeout into a short reason, e.g. which element covers the target."""
+    covering = re.search(r"(<[^>]{0,160}>)[^\n]* intercepts pointer events", str(err))
+    if covering:
+        return RuntimeError(f"the target is covered by {covering.group(1)}; close or dismiss that first")
+    return RuntimeError(str(err).splitlines()[0][:300])
+
+
 def a_click(req, secret):
-    locate(req["target"]).click()
+    before = page()
+    try:
+        locate(req["target"]).click(timeout=ACT_TIMEOUT_MS)
+    except PWError as err:
+        raise _blocked(err) from None
+    for _ in range(10):  # a click may open a new tab: give it a moment, then settle on that one
+        if state["page"] is not before:
+            break
+        time.sleep(0.05)
     settle()
     return {"page": summary()}
 
 
 def a_type(req, secret):
     loc = locate(req["target"])
-    loc.fill(req.get("text", ""))
+    try:
+        loc.fill(req.get("text", ""), timeout=ACT_TIMEOUT_MS)
+    except PWError as err:
+        raise _blocked(err) from None
     if req.get("press_enter"):
         loc.press("Enter")
         settle()
@@ -361,7 +469,8 @@ def a_login(req, secret):
         filled.append("password")
     if not filled:
         raise LookupError("no sign-in form found on this page")
-    return {"filled": filled, "page": summary()}
+    # A password box still waiting: the caller asks the user once. None: the site signs in another way (a code, Google).
+    return {"filled": filled, "password_field": bool(pass_box and "password" not in filled), "page": summary()}
 
 
 def a_fill_secret(req, secret):
@@ -392,7 +501,7 @@ def a_read(req, secret):
     elements = []
     for index, frame in enumerate(frames()):
         try:
-            for item in frame.evaluate(ELEMENTS_JS):
+            for item in frame.evaluate(ELEMENTS_JS, index):
                 if index:
                     item["frame"] = index
                 elements.append(item)
@@ -400,6 +509,26 @@ def a_read(req, secret):
             continue
     return {"url": page().url, "title": page().title(), "text": text[:4000], "elements": elements[:60]}
 
+
+
+LINKS_JS = """word => {
+  const out = [], seen = new Set(), w = word.toLowerCase();
+  for (const a of document.querySelectorAll('a[href]')) {
+    const text = (a.innerText || a.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ');
+    const r = a.getBoundingClientRect();
+    if (!text || !r.width || !r.height || (w && !text.toLowerCase().includes(w))) continue;
+    let url; try { const u = new URL(a.href); url = u.origin + u.pathname; } catch (e) { continue; }
+    if (seen.has(url)) continue;
+    seen.add(url);
+    out.push({text: text.slice(0, 100), url: url});
+    if (out.length >= 15) break;
+  }
+  return out; }"""
+
+
+def a_links(req, secret):
+    """Links whose text contains a word, as clean URLs (no tracking query): up to 15."""
+    return {"links": page().evaluate(LINKS_JS, str(req.get("contains", "")))}
 
 
 CARD_FILLED_JS = """() => Array.from(document.querySelectorAll(

@@ -64,9 +64,26 @@
   (Claude's context editing), keeping the last four.
 - Page summaries are capped at 800 characters and 25 elements; a full read returns up to 4000.
 
+## Local mode
+
+`--local` (or no E2B configured) runs everything on your own computer. The same browser service
+drives your installed Google Chrome with a separate profile for each session, in a window you can
+watch. It does not touch your everyday Chrome profile. Commands and files go to `local/work`.
+
+There is no sandbox around the agent here, so two rules apply until you trust the session (answer
+`a`, pass `--trust`, or set `SBX_LOCAL_TRUST=1`):
+
+- Every shell command is shown to you first and runs only if you allow it.
+- `read_file` and `write_file` work only inside the workspace.
+
+Commands never receive openInstinct's keys or any environment variable whose name looks like a
+credential. Private network addresses stay blocked in the browser, as in E2B mode.
+
 ## What it does not protect against
 
 - Prompt injection: a page or email can try to steer the agent.
 - Scripts the agent runs share the sandbox with Chrome and could read its cookies. Splitting the
   two into separate sandboxes is on the roadmap.
+- In local mode, a command you allow runs as you, with access to your files. Read it before you
+  say yes, and trust a session only for tasks you are watching.
 - A site can still log you out, rate-limit you, or block automated browsers.

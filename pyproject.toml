@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openinstinct"
-version = "0.1.0b2"
+version = "0.1.0b3"
 description = "Your own infrastructure for a personal AI assistant: a real Chrome and a terminal in a self-hosted E2B sandbox, an encrypted vault and sessions that last."
 readme = "README.md"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "xerk" }]
-keywords = ["ai-agent", "browser-automation", "e2b", "sandbox", "claude", "playwright", "computer-use"]
+keywords = ["ai-agent", "ai-assistant", "personal-assistant", "instinct-alternative", "self-hosted", "browser-agent", "browser-automation", "e2b", "sandbox", "claude", "playwright", "computer-use"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
@@ -25,6 +25,9 @@ dependencies = [
     "cryptography>=43",
     "python-dotenv>=1.0",
 ]
+
+[project.optional-dependencies]
+local = ["playwright>=1.45"]
 
 [project.scripts]
 oi = "openinstinct.cli:main"

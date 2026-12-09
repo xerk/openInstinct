@@ -1,13 +1,13 @@
-<p align="center">
+<h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-    <img alt="openInstinct" src="assets/logo-light.svg" width="380">
+    <img alt="openInstinct: open-source, self-hosted personal AI assistant" src="assets/logo-light.svg" width="380">
   </picture>
-</p>
+</h1>
 
 <p align="center">
-  <b>Your own infrastructure for a personal AI assistant.</b><br>
-  The assistant gets a computer of its own, a real Chrome and a terminal, in a sandbox you host.<br>
+  <b>An open-source, self-hosted alternative to Instinct: your own infrastructure for a personal AI assistant.</b><br>
+  The assistant gets a computer of its own, a real Chrome and a terminal, on your Mac or in a sandbox you host.<br>
   It signs in with your saved logins without ever seeing them, and remembers where it left off.
 </p>
 
@@ -21,7 +21,7 @@
 <p align="center"><img src="assets/demo.gif" alt="openInstinct at work: it signs in with a saved email and password, reads the sign-in code from email, types a saved card, and places an order" width="860"></p>
 <p align="center"><sub>Screenshots from a real run on the built-in demo shop (<code>oi shop</code>), with the terminal side condensed. The model chose every step; the password and card came from the vault and are masked in its screenshots.</sub></p>
 
-## Why
+## Why an open-source Instinct alternative
 
 Personal assistants such as [Instinct](https://instinct.com/) work by giving the AI its own
 computer, where it can browse, sign in and get things done for you. openInstinct is that
@@ -29,6 +29,15 @@ infrastructure in a form you can run yourself: the sandbox, the browser, the vau
 sessions, open source, on your own Mac or server.
 
 It is an independent project and is not affiliated with Instinct.
+
+How it compares with hosted assistants in general:
+
+| | Hosted assistant (typical) | openInstinct |
+|---|---|---|
+| Where the assistant's computer runs | The provider's servers | Your Mac, or E2B sandboxes on your own server |
+| Where your logins are kept | With the provider | An encrypted vault on your machine; the model only sees names |
+| Source code | Usually closed | Open, AGPL-3.0 |
+| What you pay | The provider's pricing | Your own Anthropic API usage, under 1 cent for a typical shopping search |
 
 ## What you can ask it
 
@@ -40,9 +49,15 @@ It is an independent project and is not affiliated with Instinct.
 
 ## What it does
 
-Each request runs in an isolated [E2B](https://github.com/e2b-dev/E2B) sandbox (a Firecracker
-microVM) with a real, non-headless Chrome on a virtual screen and a terminal with a workspace.
-A Claude model decides each step. openInstinct adds what an assistant needs to be useful day to day:
+A Claude model decides each step and works with a real, non-headless Chrome and a terminal, in
+one of two places:
+
+- **On your computer** (`--local`): your installed Chrome, in its own window and profile, and a
+  workspace folder. Nothing else to set up. Shell commands ask you before they run.
+- **In an [E2B](https://github.com/e2b-dev/E2B) sandbox**: an isolated Firecracker microVM on
+  your Mac or server. Sessions pause and resume, and one server can host many users.
+
+On top of that, openInstinct adds what an assistant needs to be useful day to day:
 
 | | |
 |---|---|
@@ -72,20 +87,32 @@ vault cannot be opened.
 
 ## Quick start
 
-You need Python 3.11+, an [Anthropic API key](https://platform.claude.com) and a self-hosted E2B
-(E2B Embed). Setting up E2B takes about 20 minutes:
+You need Python 3.11+ and an [Anthropic API key](https://platform.claude.com). That is the only key:
+on your computer no E2B or other account is needed. It uses Claude Haiku 5.5 (`claude-haiku-5-5`),
+the cheapest Claude model, by default: $0.10 per million input tokens and $0.50 per million output
+tokens, so a real shopping search costs under 1 cent.
+
+**On your computer**, in two minutes:
+
+```bash
+git clone https://github.com/xerk/openInstinct && cd openInstinct
+python3 -m venv .venv && .venv/bin/pip install -e '.[local]'
+cp .env.example .env && chmod 600 .env    # add your Anthropic key
+.venv/bin/oi shop --local                 # optional: the demo above, end to end
+.venv/bin/oi chat --local
+```
+
+It uses your installed Google Chrome. Without one, run `.venv/bin/python -m playwright install chromium`.
+
+**In E2B sandboxes**, set up a self-hosted E2B (E2B Embed) first. It takes about 20 minutes:
 
 - **macOS** (Apple silicon M3 or newer): [docs/setup-macos.md](docs/setup-macos.md)
 - **Linux server** (bare metal or a VM with nested virtualization): [docs/setup-linux.md](docs/setup-linux.md)
 
-Then:
+Then add the E2B values to `.env` and run:
 
 ```bash
-git clone https://github.com/xerk/openInstinct && cd openInstinct
-python3 -m venv .venv && .venv/bin/pip install -e .
-cp .env.example .env && chmod 600 .env    # add your Anthropic key and the E2B values
 .venv/bin/oi template                     # build the browser sandbox image, once
-.venv/bin/oi shop                         # optional: the demo above, end to end
 .venv/bin/oi chat
 ```
 
@@ -113,12 +140,14 @@ On an Apple M5 Pro running E2B Embed in a Lima VM, one sandbox with 1 vCPU and 1
 | Memory per browser sandbox | 0.5 - 1.2 GB on heavy sites |
 | Chrome CPU, lite settings vs default | 25% vs 56% average |
 | Login restored after the sandbox was deleted | yes |
+| Demo shop task end to end in local mode (sign in, code, save card, order) | 41 s |
+| Real search on noon.com, 3 searches compared, Claude Haiku 5.5, local mode | 31 s, $0.005 |
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `oi chat` | Live session; resumes the last one. `--new` starts fresh, `--session NAME` keeps several, `--watch` shows the browser live, `--ask-pay` asks before every payment. |
+| `oi chat` | Live session; resumes the last one. `--local` runs on this computer, `--trust` stops command questions there, `--new` starts fresh, `--session NAME` keeps several, `--watch` shows the browser live, `--auto-pay` pays without asking. |
 | `oi vault init \| set NAME \| list \| remove NAME` | Manage the vault. |
 | `oi site --url URL --task "..."` | One task on one website, then exit. |
 | `oi template` | Build the browser sandbox image (Python, Playwright, Chromium, Xvfb). |
@@ -126,6 +155,8 @@ On an Apple M5 Pro running E2B Embed in a Lima VM, one sandbox with 1 vCPU and 1
 | `oi build`, `shop` | Agent tests: build and fix a small project; the demo shop run shown above. |
 | `oi audit verify FILE` | Check that a session log was not changed. |
 | `oi killall` | Delete every sandbox openInstinct started. |
+
+Add `--local` to `chat`, `site`, `shop`, `build` or `browser` to run on this computer instead of E2B.
 
 Settings live in `.env`; see [docs/configuration.md](docs/configuration.md).
 
@@ -136,9 +167,10 @@ Settings live in `.env`; see [docs/configuration.md](docs/configuration.md).
 - Text in web pages and emails can try to steer the agent (prompt injection). The agent is told to
   treat it as content, which lowers the risk but does not remove it. Do not save accounts you
   cannot afford to have misused.
-- Payments are not confirmed by default; each payment click is written to the audit log.
-  Run `oi chat --ask-pay` to approve each one yourself.
+- Every payment waits for your yes, showing the item, total and payment method. `--auto-pay`
+  turns that off; each payment is still written to the audit log.
 - The browser and the terminal share one sandbox per session for now.
+- In local mode there is no sandbox: a command you allow runs as you, with access to your files.
 
 ## Roadmap
 
@@ -146,6 +178,36 @@ Settings live in `.env`; see [docs/configuration.md](docs/configuration.md).
 - Per-user profiles with locks, and a session manager with a cap and a queue, for many users on one server.
 - Remembered steps for repeated tasks, replayed with few or no model calls.
 - An optional mode that drives your own browser through an extension.
+
+## FAQ
+
+### Is openInstinct an open-source version of Instinct?
+
+It is an independent open-source project built on the same idea: give the assistant a computer of
+its own. It is not made by Instinct, is not affiliated with it and does not connect to its service.
+
+### Is openInstinct a reverse-engineered Instinct?
+
+No. It contains no Instinct code and does not use Instinct's service. It builds the general
+approach, an assistant with its own browser and terminal, from public open-source parts: E2B
+sandboxes (Firecracker microVMs), Chrome driven over the DevTools protocol, Playwright and Claude.
+All of it is in this repository.
+
+### Can I self-host an AI assistant that uses a real browser?
+
+Yes. `oi chat --local` runs it on your Mac with your installed Chrome in about two minutes (see
+[Quick start](#quick-start)). For isolation, run it in self-hosted E2B sandboxes on your Mac or a
+Linux server.
+
+### Does the AI see my passwords or card number?
+
+No. The model asks for a saved value by name, such as `noon.password`. openInstinct types the value
+into the page, and hides it in the screenshots the model sees and in the logs.
+
+### What does it cost to run?
+
+Only your Anthropic API usage. With the default Claude Haiku 5.5, a real search on noon.com that
+compared three searches cost $0.005.
 
 ## Star history
 

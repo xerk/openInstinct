@@ -2,6 +2,7 @@
 """openInstinct: your own infrastructure for a personal AI assistant - with its own computer (real Chrome + terminal) in a self-hosted E2B sandbox.
 
   oi chat                 live session: type requests, it browses and runs code
+  oi chat --local         the same on this computer, with your Chrome (no E2B needed)
   oi vault init|set|list  encrypted logins (the AI never sees the values)
   oi template             build the browser sandbox image (once)
   oi check | browser      quick tests: plain sandbox, browser sandbox
@@ -21,7 +22,7 @@ from datetime import datetime
 
 from openinstinct.audit import AuditLog, Redactor
 from openinstinct.config import FIXTURES, ROOT, settings
-from openinstinct.sandbox import DEMO_URL, WORK, Box, host_mem_available_gb, kill_all
+from openinstinct.sandbox import DEMO_URL, Box, host_mem_available_gb, kill_all
 
 CFG = settings()
 RUN_ID = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -30,6 +31,21 @@ OUT = CFG.results_dir / RUN_ID
 
 def say(text: str) -> None:
     print(text, flush=True)
+
+
+def use_local(args) -> bool:
+    """--local, SBX_RUNTIME=local, or no E2B configured (with SBX_RUNTIME=auto, the default)."""
+    import os
+    if getattr(args, "local", False) or CFG.runtime == "local":
+        return True
+    return CFG.runtime == "auto" and not os.environ.get("E2B_API_KEY")
+
+
+def new_box(args, template: str, session: str = "test", **kw):
+    if use_local(args):
+        from openinstinct.local import LocalBox
+        return LocalBox(trusted=getattr(args, "trust", False) or CFG.local_trust, session=session)
+    return Box(CFG, template, run_id=RUN_ID, **kw)
 
 
 def mem_line() -> str:
@@ -82,10 +98,10 @@ def cmd_check(args) -> int:
 # ---------------------------------------------------------------- browser
 def cmd_browser(args) -> int:
     say(mem_line())
-    box = Box(CFG, CFG.browser_template, run_id=RUN_ID)
+    box = new_box(args, CFG.browser_template)
     try:
         box.start_browser()
-        page = box.browser({"action": "goto", "url": f"{DEMO_URL}/shop"})
+        page = box.browser({"action": "goto", "url": f"{box.demo_url}/shop"})
         shot = box.browser({"action": "screenshot"})
         OUT.mkdir(parents=True, exist_ok=True)
         if shot.get("ok"):
@@ -93,8 +109,9 @@ def cmd_browser(args) -> int:
         fp = box.browser({"action": "fingerprint"})
         mem = box.memory_mb()
         ok = page.get("ok") and shot.get("ok")
-        say(f"browser {'PASS' if ok else 'FAIL'}: sandbox started in {box.create_seconds}s, page '{(page.get('page') or {}).get('title')}', "
-            f"sandbox memory {mem[0] if mem else '?'} / {mem[1] if mem else '?'} MB, screenshot {OUT / 'browser.png'}")
+        where = "on this computer" if box.local else f"sandbox started in {box.create_seconds}s"
+        say(f"browser {'PASS' if ok else 'FAIL'}: {where}, page '{(page.get('page') or {}).get('title')}', "
+            f"memory {mem[0] if mem else '?'} / {mem[1] if mem else '?'} MB, screenshot {OUT / 'browser.png'}")
         say(f"  what sites see: webdriver={fp.get('webdriver')}, mode={fp.get('mode')}, "
             f"chrome sandbox on={fp.get('chrome_sandbox')}\n  user agent: {fp.get('userAgent')}")
         if not ok:
@@ -220,8 +237,34 @@ def no_ask_allowed(secrets: dict[str, str], ask: bool) -> bool:
     return True
 
 
+LIVE_PAGE = """<!doctype html><meta charset=utf-8><title>openInstinct live view</title>
+<body style="font-family:-apple-system,Segoe UI,sans-serif;margin:16px;background:#F2EEE6;color:#1C1B19">
+<p id=cap>Waiting for the first browser step...</p>
+<img id=shot style="max-width:100%;border:1px solid #1C1B19">
+<script>
+let seen = 0;
+function show(n, caption) {  // called by live.js; only a new step changes the page
+  if (n === seen) return;
+  seen = n;
+  document.getElementById("cap").textContent = caption;
+  document.getElementById("shot").src = "live.png?" + n;
+}
+setInterval(() => {
+  const s = document.createElement("script");
+  s.src = "live.js?" + Date.now();
+  s.onload = s.onerror = () => s.remove();
+  document.head.appendChild(s);
+}, 1000);
+</script>"""
+
+
 def live_view(agent, box) -> None:
-    """Save a screenshot after every browser step and open a page that shows the latest one."""
+    """Save a screenshot after every browser step and open a page that shows the newest one.
+    Not needed on this computer: the Chrome window itself is the live view."""
+    if box.local:
+        return
+    import json
+
     live = OUT / "live"
     live.mkdir(parents=True, exist_ok=True)
     page = OUT / "live.html"
@@ -235,14 +278,10 @@ def live_view(agent, box) -> None:
         data = box.read(shot["path"])
         (live / f"{count['n']:03d}-{tool}.png").write_bytes(data)
         (OUT / "live.png").write_bytes(data)
-        page.write_text(
-            "<!doctype html><meta http-equiv=refresh content=1><title>Sandbox live view</title>"
-            "<body style='font-family:sans-serif;margin:16px'>"
-            f"<p>Step {count['n']}: <b>{tool}</b> - {shot.get('url', '')} (secret fields are blacked out)</p>"
-            f"<img src='live.png?{count['n']}' style='max-width:100%;border:1px solid #ccc'></body>")
+        caption = f"Step {count['n']}: {tool} - {shot.get('url', '')} (secret fields are masked)"
+        (OUT / "live.js").write_text(f"show({count['n']}, {json.dumps(caption)});")
 
-    page.write_text("<!doctype html><meta http-equiv=refresh content=1><p style='font-family:sans-serif'>"
-                    "Waiting for the first browser step...</p>")
+    page.write_text(LIVE_PAGE)
     agent.on_browser_step = step
     import subprocess
     subprocess.run(["open", str(page)], check=False)  # macOS; on Linux open the file by hand
@@ -250,30 +289,36 @@ def live_view(agent, box) -> None:
 
 
 def print_cost(agent) -> None:
-    u = agent.usage  # Claude Haiku 5.5: $0.10 / $0.50 per million input / output tokens
-    cost = u["input"] * 0.10 / 1e6 + u["output"] * 0.50 / 1e6
-    say(f"Tokens: {u['input']} in, {u['output']} out, {u['cache_read']} cached. About ${cost:.3f}.")
+    u = agent.usage
+    say(f"Tokens: {u['input']} in, {u['output']} out, {u['cache_read']} cached. About ${cost_usd(u):.3f}.")
+
+
+def cost_usd(u: dict) -> float:
+    """Claude Haiku 5.5 per million tokens: $0.10 input, $0.50 output; cache reads 0.1x, cache writes 1.25x."""
+    return (u["input"] * 0.10 + u["output"] * 0.50 + u["cache_read"] * 0.01
+            + u.get("cache_write", 0) * 0.125) / 1e6
 
 
 def cmd_build(args) -> int:
-    box = Box(CFG, CFG.base_template, run_id=RUN_ID)
+    box = new_box(args, CFG.base_template)
+    work = box.work
     try:
         agent = make_agent(box, secrets={}, localhost=False, domains=[], browser=False)
         agent.run(
-            f"Create a small Python project in {WORK}/calc: calc.py with add, sub, mul and div "
+            f"Create a small Python project in {work}/calc: calc.py with add, sub, mul and div "
             "(div raises ValueError on zero), test_calc.py using unittest, and a short README.md. "
-            f"Run the tests with 'python3 -m unittest -v' in {WORK}/calc until they pass.")
+            f"Run the tests with 'python3 -m unittest -v' in {work}/calc until they pass.")
         # get files: download what the agent made
         down = OUT / "calc"
         down.mkdir(parents=True, exist_ok=True)
-        for name in box.ls(f"{WORK}/calc"):
+        for name in box.ls(f"{work}/calc"):
             if not name.endswith("/"):
-                (down / name).write_bytes(box.read(f"{WORK}/calc/{name}"))
+                (down / name).write_bytes(box.read(f"{work}/calc/{name}"))
         say(f"Downloaded {len(list(down.iterdir()))} files to {down}")
         # update file: upload a new test the code does not pass yet, then let the agent fix it
-        box.write(f"{WORK}/calc/test_power.py", (FIXTURES / "test_power.py").read_text())
+        box.write(f"{work}/calc/test_power.py", (FIXTURES / "test_power.py").read_text())
         agent.run("I added test_power.py to the project. Make all tests pass without changing the tests.")
-        final = box.run("python3 -m unittest -v", cwd=f"{WORK}/calc")
+        final = box.run("python3 -m unittest -v", cwd=f"{work}/calc")
         ok = final["exit_code"] == 0
         say(f"BUILD TEST {'PASS' if ok else 'FAIL'}:\n{final['stderr'][-1500:]}")
         print_cost(agent)
@@ -288,7 +333,7 @@ def cmd_shop(args) -> int:
     if secrets is None:
         return 1
     auto = no_ask_allowed(secrets, args.ask)
-    box = Box(CFG, CFG.browser_template, run_id=RUN_ID)
+    box = new_box(args, CFG.browser_template)
     try:
         box.start_browser()
 
@@ -301,11 +346,11 @@ def cmd_shop(args) -> int:
                            auto_approve=auto, otp_source=demo_code if auto else None)
         live_view(agent, box)
         agent.run(
-            f"Go to {DEMO_URL}. Sign in with shop.username and shop.password. When it asks for a verification "
+            f"Go to {box.demo_url}. Sign in with shop.username and shop.password. When it asks for a verification "
             "code, call ask_human_secret. Then save the card from the vault (card.name, card.number, card.exp, "
             "card.cvc) under Payment methods. Then buy one Test Mug with that card: call request_purchase_approval "
             "before you place the order. Report the order number.")
-        orders = box.browser({"action": "goto", "url": f"{DEMO_URL}/orders"})
+        orders = box.browser({"action": "goto", "url": f"{box.demo_url}/orders"})
         text = box.browser({"action": "read"}).get("text", "") if orders.get("ok") else ""
         ok = "Order #" in text
         say(f"SHOP TEST {'PASS' if ok else 'FAIL'}: {'an order exists' if ok else 'no order found'}")
@@ -331,7 +376,7 @@ def cmd_site(args) -> int:
         domains.append("google.com")
         email_help = (" If a site sends a verification code by email, open https://mail.google.com in the browser "
                       "(sign in with the google secrets if asked), read the newest code, then go back.")
-    box = Box(CFG, CFG.browser_template, run_id=RUN_ID, internet=True)
+    box = new_box(args, CFG.browser_template, session="main", internet=True)
     try:
         box.start_browser(demo_shop=False)
         agent = make_agent(box, secrets=secrets, localhost=False, domains=domains, browser=True, auto_approve=auto)
@@ -401,22 +446,30 @@ def cmd_chat(args) -> int:
     if vault is None:
         return 1
     secrets = {n: vault.get(n) for n in vault.names()}
-    auto = not args.ask_pay  # free by default: no payment questions (payments are still logged)
+    auto = args.auto_pay  # by default every payment waits for your yes, with the payment method shown
     domains = [d.strip() for d in args.allow.split(",") if d.strip()] or ["*"]
 
-    state = load_session(args.session)
+    local = use_local(args)
+    # Local and E2B sessions are kept apart: the same name on both never overwrites the other.
+    name = f"{args.session}-local" if local else args.session
+    state = load_session(name)
     if args.new and state:
-        try:
-            Sandbox.kill(state["sandbox_id"])
-        except Exception:
-            pass
-        archive = SESSIONS / f"{args.session}-archive-{RUN_ID}.json"
-        (SESSIONS / f"{args.session}.json").rename(archive)  # never lose history: keep the old conversation
+        if not local:
+            try:
+                Sandbox.kill(state["sandbox_id"])
+            except Exception:
+                pass
+        archive = SESSIONS / f"{name}-archive-{RUN_ID}.json"
+        (SESSIONS / f"{name}.json").rename(archive)  # never lose history: keep the old conversation
         say(f"Started fresh. The old conversation is kept in {archive}")
         state = None
     box, lost, resumed = None, False, False
-    profile_file = PROFILES / f"{args.session}.profile.enc"
-    if state:
+    profile_file = PROFILES / f"{name}.profile.enc"
+    if local:  # this computer: the session's Chrome profile and the workspace are on this disk
+        box, resumed = new_box(args, CFG.chat_template, session=args.session), True
+        if state:
+            say(f"Resumed session '{args.session}' on this computer.")
+    elif state:
         try:
             box = Box.resume(CFG, state["sandbox_id"])
             resumed = True
@@ -479,6 +532,10 @@ def cmd_chat(args) -> int:
                 last_backup[0] = time.time()
         if args.watch:
             live_view(agent, box)
+        if box.local:
+            say(f"Working on this computer. Chrome has its own window; files go to {box.work}. "
+                + ("Commands run without asking." if box.trusted
+                   else "Commands ask first; answer 'a' to stop asking for this session."))
         say(f"Ready. Logins: {', '.join(sorted(secrets)) or 'none yet'}.\n"
             "Commands: /login (add a login), /vault (list names), exit (save + pause), /end (delete session). "
             "Ctrl+C stops the current task.")
@@ -498,7 +555,7 @@ def cmd_chat(args) -> int:
             if request == "/login":
                 key = agent.add_login(input("Website (e.g. noon.com): ").strip())
                 if key:
-                    note += f"(I added a login: {key}.email and {key}.password.) "
+                    note += f"(I added a login for {key}; sign in with browser_login.) "
                 continue
             if request:
                 box.keep_alive(idle)
@@ -514,20 +571,30 @@ def cmd_chat(args) -> int:
     finally:
         if ended:
             box.kill()
-            (SESSIONS / f"{args.session}.json").unlink(missing_ok=True)
+            (SESSIONS / f"{name}.json").unlink(missing_ok=True)
             profile_file.unlink(missing_ok=True)
-            say("Session deleted (sandbox, saved conversation and browser logins backup).")
+            if box.local:
+                import shutil
+                shutil.rmtree(box.sbx_dir, ignore_errors=True)
+                say(f"Session deleted: the conversation and its browser logins. Your files in {box.work} are kept.")
+            else:
+                say("Session deleted (sandbox, saved conversation and browser logins backup).")
         else:
             if agent is not None:
-                save_session(args.session, box, agent)
+                save_session(name, box, agent)
                 try:
                     backup_logins(force=True)
                 except Exception:
                     pass
             paused = box.pause()
-            say(f"Saved session '{args.session}'. " + ("Sandbox paused: logins, pages and files are kept. "
-                "Run 'oi chat' to continue." if paused else "The sandbox could not pause; "
-                "the conversation is saved, the browser may need to sign in again."))
+            if box.local:
+                again = "oi chat --local" if args.local else "oi chat"
+                say(f"Saved session '{args.session}'. Chrome is closed; its logins stay on this computer. "
+                    f"Files: {box.work}. Run '{again}' to continue.")
+            else:
+                say(f"Saved session '{args.session}'. " + ("Sandbox paused: logins, pages and files are kept. "
+                    "Run 'oi chat' to continue." if paused else "The sandbox could not pause; "
+                    "the conversation is saved, the browser may need to sign in again."))
 
 
 def cmd_killall(args) -> int:
@@ -547,22 +614,29 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="version", version=f"openInstinct {_version()}")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("check", "browser", "build", "killall"):
-        sub.add_parser(name)
+    sub.add_parser("check")
+    sub.add_parser("killall")
+
+    def local_flags(p):
+        p.add_argument("--local", action="store_true", help="run on this computer with your Chrome, not in E2B")
+        p.add_argument("--trust", action="store_true", help="local: run commands without asking")
+        return p
+    local_flags(sub.add_parser("browser"))
+    local_flags(sub.add_parser("build"))
     for name in ("vault", "audit"):
         sub.add_parser(name, add_help=False).add_argument("rest", nargs=argparse.REMAINDER)
-    p_shop = sub.add_parser("shop")
+    p_shop = local_flags(sub.add_parser("shop"))
     p_shop.add_argument("--ask", action="store_true", help="ask me for the code and the purchase approval")
-    p_site = sub.add_parser("site", help="a real website, e.g. noon or Gmail")
+    p_site = local_flags(sub.add_parser("site", help="a real website, e.g. noon or Gmail"))
     p_site.add_argument("--url", required=True)
     p_site.add_argument("--task", required=True, help="what the agent should do there")
     p_site.add_argument("--use", default="", help="vault name prefixes it may use, e.g. noon,google")
     p_site.add_argument("--allow", default="", help="extra allowed domains, comma separated")
     p_site.add_argument("--ask", action="store_true", help="ask me before purchases even with a test card")
-    p_chat = sub.add_parser("chat", help="live session: type requests, the agent does them")
+    p_chat = local_flags(sub.add_parser("chat", help="live session: type requests, the agent does them"))
     p_chat.add_argument("--watch", action="store_true", help="open a live view of the browser")
     p_chat.add_argument("--allow", default="", help="limit to these domains (default: any public site)")
-    p_chat.add_argument("--ask-pay", action="store_true", help="ask me before any payment click")
+    p_chat.add_argument("--auto-pay", action="store_true", help="pay without asking me (payments are still logged)")
     p_chat.add_argument("--session", default="main", help="session name (default: main)")
     p_chat.add_argument("--new", action="store_true", help="delete the saved session and start fresh")
     p_tpl = sub.add_parser("template")

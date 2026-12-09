@@ -17,6 +17,10 @@ DEMO_URL = "http://127.0.0.1:8080"
 
 
 class Box:
+    local = False
+    work = WORK
+    demo_url = DEMO_URL
+
     def __init__(self, cfg: Settings, template: str, *, internet: bool = False, run_id: str = "",
                  keep_days: int = 0, existing: Sandbox | None = None) -> None:
         """New sandbox, or wrap an existing (resumed) one. keep_days > 0: pause instead of die on timeout."""
@@ -91,7 +95,8 @@ class Box:
             self.sbx.commands.run(f"python3 {SBX_DIR}/demo_shop.py > {SBX_DIR}/shop.log 2>&1", background=True)
         if browser_env is None:  # lite options from the host's .env (SBX_LITE, SBX_MAX_TABS, SBX_NO_IMAGES, ...)
             import os
-            names = ("SBX_LITE", "SBX_RENDERERS", "SBX_MAX_TABS", "SBX_NO_IMAGES", "SBX_NO_GPU", "SBX_IDLE_WAIT_MS")
+            names = ("SBX_LITE", "SBX_RENDERERS", "SBX_MAX_TABS", "SBX_NO_IMAGES", "SBX_NO_GPU", "SBX_IDLE_WAIT_MS",
+                     "SBX_GEO", "SBX_PERMISSIONS")
             browser_env = {n: os.environ[n] for n in names if os.environ.get(n)}
         self.sbx.commands.run(f"python3 {SBX_DIR}/browserd.py > {SBX_DIR}/browserd.log 2>&1", background=True,
                               envs=browser_env or None)
