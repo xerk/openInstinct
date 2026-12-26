@@ -102,7 +102,10 @@ class FakeClient:
     def create(self, **kw):
         self.sent.append(json.dumps(kw["messages"], default=lambda o: getattr(o, "__dict__", str(o))))
         content = self.turns.pop(0)
-        stop = "tool_use" if any(b.type == "tool_use" for b in content) else "end_turn"
+        if isinstance(content, tuple):
+            stop, content = content
+        else:
+            stop = "tool_use" if any(b.type == "tool_use" for b in content) else "end_turn"
         return SimpleNamespace(content=content, stop_reason=stop,
                                usage=SimpleNamespace(input_tokens=10, output_tokens=5, cache_read_input_tokens=0))
 
@@ -118,6 +121,28 @@ class AgentTest(unittest.TestCase):
             agent.run("test")
             audit_text = (Path(d) / "a.jsonl").read_text()
         return box, client, agent, audit_text
+
+    def test_stopped_tool_call_is_not_sent_with_the_next_request(self):
+        for reason in ("max_tokens", "refusal"):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as d:
+                box, client = FakeBox(), FakeClient([
+                    (reason, [SimpleNamespace(type="text", text="Checking"), tool_use(1, "browser_read")]),
+                    [SimpleNamespace(type="text", text="done")],
+                ])
+                r = Redactor()
+                agent = Agent(box, model="m", effort="medium", policy=Policy([], True), secrets={},
+                              human=ScriptedHuman(), audit=AuditLog(Path(d) / "a.jsonl", r), redact=r, client=client)
+                self.assertEqual(agent.run("first"), f"Stopped: {reason}")
+                self.assertEqual(agent.run("next"), "done")
+                self.assertEqual(box.calls, [])
+                history = json.loads(client.sent[-1])
+                self.assertEqual([m["role"] for m in history], ["user", "user"])
+                self.assertEqual(history[-1]["content"], "next")
+
+    def test_stopped_text_without_tool_calls_stays_in_history(self):
+        partial = SimpleNamespace(type="text", text="partial")
+        _, _, agent, _ = self.run_agent([("max_tokens", [partial])])
+        self.assertEqual(agent.messages[-1], {"role": "assistant", "content": [partial]})
 
     def test_secret_reaches_browser_but_never_the_model(self):
         box, client, agent, audit = self.run_agent([
