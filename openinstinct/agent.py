@@ -148,10 +148,12 @@ class Agent:
                     self.human.say(f"[agent] {self.redact(block.text.strip())}")
             if resp.stop_reason == "pause_turn":
                 continue
+            calls = [b for b in resp.content if b.type == "tool_use"]
             if resp.stop_reason in ("refusal", "max_tokens"):
+                if calls:
+                    self.messages.pop()  # The next request cannot include tool calls without results.
                 self.audit.write("stopped", reason=resp.stop_reason)
                 return f"Stopped: {resp.stop_reason}"
-            calls = [b for b in resp.content if b.type == "tool_use"]
             if not calls:
                 final = "\n".join(b.text for b in resp.content if b.type == "text")
                 self.audit.write("done", report=final)
